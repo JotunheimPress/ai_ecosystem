@@ -29,10 +29,10 @@ and you choose which one each backend boots.
 `vae`, `diffusion_models` and `text_encoders`.
 
 - **Find on Civitai:** model → version → file. Many downloads need a token.
-- Both file lists have a **filter box** (name, version, base model or folder), for repos with
-  many LoRAs.
 - **Find on HuggingFace:** each `.safetensors` gets a suggested folder; selecting a file reads its
   tensor index (not the weights) to tell a full checkpoint from a bare diffusion model.
+- Both file lists have a **filter box** (name, version, base model or folder), for repos with
+  many LoRAs.
 - **Tokens:** put `CIVITAI_TOKEN=…` and/or `HF_TOKEN=…` lines in `stack-ui/tokens.env`
   (git-ignored, `chmod 600`) and rebuild the dashboard. A 401/403 says which one is missing.
   Tokens for private git repos are saved separately, per owner, with `stack credential add`
