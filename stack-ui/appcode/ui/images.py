@@ -51,6 +51,35 @@ _CIVITAI = {"Checkpoint": "checkpoint", "LORA": "lora", "VAE": "vae"}
 _BASES = ["", "SD 1.5", "SDXL 1.0", "Pony", "Illustrious", "Flux.1 D", "Flux.1 S", "SD 3.5"]
 
 
+def _wire_filter(table, columns: tuple, empty: str) -> None:
+    """A file list's filter box: typing drops a selection it hides (Download would act on a
+    row you can't see) and an empty result says it is the filter, not the repo. ``columns``
+    are the table's column ids, the ones the widget matches."""
+    def changed(payload) -> None:
+        needle = table.su_filter = str((payload or {}).get("value") or "")
+        _set_empty(table, table.su_empty)
+        rows = table.get_selected_rows()
+        if needle and rows and not any(needle in str(rows[0].get(c) or "").lower()
+                                       for c in columns):
+            table.clear_selection()
+
+    table.su_empty, table.su_filter = empty, ""
+    table.on_filter(changed)
+
+
+def _set_empty(table, empty: str) -> None:
+    table.su_empty = empty
+    table.set_empty_text("No files match the filter." if table.su_filter and table.get_rows()
+                         else empty)
+
+
+def _fresh_filter(table, empty: str) -> None:
+    """Clear the filter for a new list of files, and set what an empty one says."""
+    table.su_filter = ""                        # set_filter doesn't fire the filter event
+    table.set_filter("")
+    _set_empty(table, empty)
+
+
 class ImagesView:
     def __init__(self, app, tab: str = "installed", **_):
         self.app = app
@@ -230,6 +259,7 @@ class ImagesView:
                              width="16%"),
             ],
             id_field="fid", selection="single", sortable=False,
+            filterable=True, filter_placeholder="Filter files…",
             empty_text="No files yet.",
             context_actions=[
                 TableAction(id="dl", label="Download", icon="mdi-download"),
@@ -237,6 +267,7 @@ class ImagesView:
             ],
         ), container=_div(right, "su-table-host"))
         self.files.on_select(lambda _p: self._sync_files())
+        _wire_filter(self.files, ("version", "base", "name", "size_text"), "No files yet.")
         self.files.on_action(lambda p: self._file_action((p or {}).get("action"),
                                                          (p or {}).get("id")))
 
@@ -264,12 +295,15 @@ class ImagesView:
             "icon": _KIND_ICON.get(m.get("kind"), "mdi-cube-outline"),
         } for m in self.results.values()])
         self.files.set_rows([])
+        _fresh_filter(self.files, "No files yet.")
         self.model = None
+        self._sync_files()
 
     def _pick(self, model_id) -> None:
         m = self.results.get(str(model_id or ""))
         if not m:
             return
+        again = self.model is m                 # the same model clicked again keeps its filter
         self.model = m
         page = f"https://civitai.com/models/{int(m['id'])}"
         by_id("cv-model").innerHTML = (
@@ -287,6 +321,8 @@ class ImagesView:
                     "icon_title": "primary file" if f.get("primary") else "",
                     "disk_ok": f.get("disk_ok"),
                 })
+        if not again:
+            _fresh_filter(self.files, "No files yet.")
         self.files.set_rows(rows)
         self._sync_files()
 
@@ -372,10 +408,12 @@ class ImagesView:
                              width="20%"),
             ],
             id_field="path", selection="single", sort_by="size",
+            filterable=True, filter_placeholder="Filter files…",
             empty_text="No files yet.",
             context_actions=[TableAction(id="dl", label="Download", icon="mdi-download")],
         ), container=_div(right, "su-table-host"))
         self.hf_files.on_select(lambda _p: self._hf_sync())
+        _wire_filter(self.hf_files, ("path", "kind_text", "size_text"), "No files yet.")
         self.hf_files.on_action(lambda p: self._hf_action((p or {}).get("action"),
                                                           (p or {}).get("id")))
 
@@ -399,6 +437,7 @@ class ImagesView:
             "likes": x.get("likes") or 0,
         } for x in r.get("results") or []])
         self.hf_files.set_rows([])
+        _fresh_filter(self.hf_files, "No files yet.")
         self.hf_repo = ""
         self._hf_sync()
 
@@ -414,6 +453,7 @@ class ImagesView:
                                        '<span class="su-dim">licence, base model and the '
                                        'ComfyUI workflow are on its page</span>')
         self.hf_files.set_rows([])
+        _fresh_filter(self.hf_files, "No files yet.")
         self.hf_files.set_busy(True)
         r = await ModelsApi().hf_image_files_async(repo)
         self.hf_files.set_busy(False)
@@ -437,10 +477,12 @@ class ImagesView:
                 "icon": "mdi-cancel" if blocked else _KIND_ICON.get(kind, "mdi-file-outline"),
                 "icon_title": blocked or "",
             })
-        self.hf_files.set_empty_text(
+        self.hf_files.set_rows(rows)
+        # Not _fresh_filter: what was typed while the list loaded stays.
+        _set_empty(
+            self.hf_files,
             "No .safetensors files in this repo." + (" It may be diffusers-only or GGUF."
                                                      if r.get("diffusers") else ""))
-        self.hf_files.set_rows(rows)
         self._hf_sync()
 
     def _hf_row(self, path=None):

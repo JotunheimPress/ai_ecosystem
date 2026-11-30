@@ -16,6 +16,8 @@ releases*).
 
 ## Unreleased
 
+- Feature: the file list of a model picked under **Find on Civitai** or **Find on HuggingFace**
+  (Image and audio) has a filter box, to find one file in a long LoRA list.
 - Feature: a **Credentials** screen in the dashboard (Frontends workspace) lists the saved
   repo tokens, hidden, with when each was last used and which frontends it covers. **Test**
   tries one (on GitHub it also says whether GitHub still accepts it and when it expires),
