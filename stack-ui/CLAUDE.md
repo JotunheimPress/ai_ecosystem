@@ -551,7 +551,9 @@ before logging — so `stack up` says "did not come up" and `podman logs koboldc
 such container. It reads as KoboldCPP being broken when it is ComfyUI still holding 6.4 GB.
 
 - **`ModelsApi.free_vram`** ("Release VRAM" on the dashboard's Morpheus card and the VRAM
-  screen) is the fix for exactly that, and needs no restart.
+  screen) is the fix for exactly that, and needs no restart. ComfyUI's `/free` only sets a flag it
+  acts on between jobs, so a 200 proves nothing: the BFF reads the queue, watches what ComfyUI
+  holds, and returns `release` (`vram.release_message`: state, message, kind) for the toast.
 - **The text model can be released too** (`stack gpu-release`, jp-parent#50): "Release VRAM" on
   the Oracle card and "Release text model VRAM" on the VRAM screen unload KoboldCPP's model inside
   its container, after a confirm (every app loses text); "Restore" loads it again. Released,

@@ -181,7 +181,7 @@ class VramView:
         by_id("vr-free").disabled = True
         r = await ModelsApi().free_vram_async()
         if not failed(r, "release VRAM"):
-            toast("ComfyUI released its models.", "success")
+            toast(r["release"]["message"], r["release"]["kind"], 7000)
         await self.load()
 
     def on_busy(self, busy: bool) -> None:
