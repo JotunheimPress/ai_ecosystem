@@ -60,7 +60,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 
 ## Steps
 
-### [ ] S-1: `postgres/start.sh` starts a healthy server that survives being recreated
+### [x] S-1: `postgres/start.sh` starts a healthy server that survives being recreated
 - Files: `postgres/start.sh`, `postgres/CLAUDE.md`, `stack-ui/tests/test_postgres.py`
 - Interfaces: container `postgres` with alias `postgres` on `ai-net`; `start.sh --check` (read-only
   line, exit 0 when current). State in `$ECO/postgres/`, `POSTGRES_STATE` for tests. The container,
@@ -71,6 +71,8 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
   `postgres` uid only, never in argv or the environment.
 - Check: on scratch names, create a table, recreate the container, read the row back.
 - Needs: nothing
+- Done 2026-12-01: `POSTGRES_LIVE=1 pytest tests/test_postgres.py` → 8 passed (recreate, SIGKILL recovery,
+  wrong password refused, no published port). Only this host was tried, not the other profile.
 
 ### [ ] S-2: `stack` knows the backend
 - Files: `stack`, `.gitignore` if needed, `stack-ui/tests/test_postgres.py`
@@ -158,3 +160,9 @@ point-in-time recovery · major-version upgrades · a SQL console in the dashboa
 provisioning from `frontend.json` (worth revisiting once two frontends use it).
 
 ## Decided while building
+
+- **D-13: Text sorts by the builtin `C.UTF-8` provider.** Indexes can't break when the image's C library
+  changes. Cost: plain sorting is by code point, so an app wanting language order names an ICU
+  collation; changing the default later means dump and restore. (Claude)
+- **D-14: A container named `postgres` that ai-stack didn't create is refused, not replaced.** It is
+  a common name, and replacing it could take someone's database down. (Claude)
