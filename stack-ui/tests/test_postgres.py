@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -152,6 +153,16 @@ def test_off_leaves_postgres_and_down_stops_it(stack):
     assert "stop fortuna-local" in log and "stop postgres" not in log
     _, log = run("down", "backends")
     assert log.index("stop fortuna-local") < log.index("stop postgres") < log.index("stop backend-router")
+
+
+def test_the_stop_button_keeps_the_database():
+    sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
+    from services import stackctl
+    v = stackctl.VERBS["off"]
+    assert (v.argv, v.mutating, v.target) == (["off"], True, None)
+    ui = (STACK.parent / "stack-ui" / "appcode" / "stackui.py").read_text()
+    button = ui.split('elif item == "downbk":')[1].split("elif item")[0]
+    assert 'self.act("off"' in button
 
 
 # ---- against a real podman -------------------------------------------------------------

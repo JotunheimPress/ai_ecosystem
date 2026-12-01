@@ -50,6 +50,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
   frontends. `stack down backends`, `down postgres` and shutdown stop it. If wrong: one line. (Claude)
 - **D-10: Restore never overwrites.** It always makes a new database. (Claude)
 - **D-11: Database commands are terminal-only.** The dashboard shows state, start, stop and logs. (Claude)
+- **D-15: The dashboard's Stop backends button runs `stack off`,** so it leaves Postgres running too. (user)
 - **D-12: The catalog capability is `database`, the label "Database".** (Claude)
 
 ## Open questions
