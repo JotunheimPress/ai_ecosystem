@@ -169,6 +169,13 @@ def test_db_is_reached_through_stack_and_never_from_the_dashboard(stack):
     assert not [v for v in stackctl.VERBS.values() if v.argv[:1] == ["db"]]
 
 
+def test_the_dashboard_has_a_database_card():
+    src = (STACK.parent / "stack-ui" / "appcode" / "ui" / "dashboard.py").read_text()
+    for line in ('"database": ("Database", "postgres:5432")', '("down", "postgres")', '("restart", "postgres")',
+                 '_CAP_ORDER = ["text", "image-sound", "decision", "database"]'):
+        assert line in src
+
+
 def test_the_stop_button_keeps_the_database():
     sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
     from services import stackctl

@@ -118,7 +118,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Done 2026-12-01: same run (restore beside the live database, cut-off file refused, failed dump replaces
   nothing).
 
-### [ ] S-5: Dashboard and catalog
+### [x] S-5: Dashboard and catalog
 - Files: `stack-ui/appcode/ui/dashboard.py`, `stack`, `stack-ui/tests/test_status.py`,
   `stack-ui/tests/test_postgres.py`
 - Interfaces: `database` in `_CAPS`, `_CAP_ORDER`, `_NEEDS`, `_ICONS` and `stack`'s `CAPS`. The
@@ -127,6 +127,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Check: card present when set up and absent when not (status test); a catalog entry needing
   `database` validates; removing a frontend leaves its owner.
 - Needs: S-3
+- Done 2026-12-01: `pytest tests` passes. The card has not been seen in a browser yet: S-7 does that.
 
 ### [ ] S-6: Daily backups
 - Files: a systemd service and timer template, `stack`, tests

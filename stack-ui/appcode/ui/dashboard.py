@@ -45,6 +45,7 @@ _ICONS = {
     "text": "mdi-text-box-outline",
     "image-sound": "mdi-image-filter-hdr",
     "decision": "mdi-dice-multiple-outline",
+    "database": "mdi-database-outline",
 }  # frontends bring their own icon in frontend.json (`icon`)
 
 # Capability -> heading, and the stable address frontends use on ai-net.
@@ -52,8 +53,9 @@ _CAPS = {
     "text": ("Text", "koboldcpp:5001"),
     "image-sound": ("Image and sound", "comfyui:8188"),
     "decision": ("Decision", "fortuna:8009"),
+    "database": ("Database", "postgres:5432"),
 }
-_CAP_ORDER = ["text", "image-sound", "decision"]
+_CAP_ORDER = ["text", "image-sound", "decision", "database"]
 
 _KIND_LABEL = {"ckpt": "checkpoint", "unet": "diffusion model", "lora": "LoRA", "vae": "VAE",
                "clip": "text encoder", "control_net": "ControlNet"}
@@ -67,13 +69,18 @@ _CONFIRM = {
     ("route_text_halo", ""): "Send text to the Halo box (HALO_HOST in ai-stack/halo.env)? "
                              "Replies already streaming finish here. The local model stays loaded.",
     ("route_text_local", ""): "Serve text from this machine's copy again?",
+    ("down", "postgres"): "Stop the database? Every frontend that keeps its data there stops working "
+                          "until it starts again. Nothing is deleted.",
+    ("restart", "postgres"): "Restart the database? Frontends that keep their data there lose it for "
+                             "a moment, and a save running right now can fail.",
     ("down", "frontends"): "Stop every frontend? The infrastructure keeps running.",
     ("gpu_release_text", ""): RELEASE_TEXT_CONFIRM,
 }
 
 
 # What a frontend needs, in the words the Infrastructure cards use.
-_NEEDS = {"text": "text", "image-sound": "image and sound", "decision": "decisions"}
+_NEEDS = {"text": "text", "image-sound": "image and sound", "decision": "decisions",
+          "database": "the database"}
 
 
 def _host() -> str:

@@ -361,7 +361,7 @@ cmd_frontends() {
 #         "brand": "My App", "description": "…", "icon": "mdi-…",   for listings
 #         "port": 7870, "https_port": 7871,         = its frontend.json; https_port optional
 #         "container": "my-app",                    = its frontend.json
-#         "needs": ["text", "image-sound", "decision"],   capabilities it uses (CAP)
+#         "needs": ["text", "image-sound", "decision", "database"],   capabilities it uses (CAP)
 #         "min_stack": "1.2.0" } ] }                optional: oldest AI Ecosystem it runs on
 CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 
@@ -385,7 +385,7 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 ICON = re.compile(r"^mdi-[a-z0-9-]+$")
 URL = re.compile(r"^(https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._~/-]+|file:///[A-Za-z0-9._~/-]+)$")
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-CAPS = {"text", "image-sound", "decision"}
+CAPS = {"text", "image-sound", "decision", "database"}
 CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
 def ver(v):
@@ -892,6 +892,12 @@ frontend_remove() {
   fi
   rm -rf "${dir:?}"
   echo "${C_GREEN}removed $name${C_OFF} ($dir)"
+  # Its data on the shared database is not in its folder, and is never dropped from here.
+  local owner="${name,,}"; owner="${owner//[-.]/_}"
+  if [[ -f $PG_STATE/clients/$owner.env ]]; then
+    echo "  its database login and data are kept: stack db drop $owner deletes them"
+  fi
+  return 0
 }
 
 # Is a newer release out for each installed frontend? Asks every frontend's origin for its
