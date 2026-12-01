@@ -16,51 +16,64 @@ releases*).
 
 ## Unreleased
 
-- Fix: **Release VRAM** for ComfyUI says what happened: how much was freed, or that ComfyUI is
-  busy and the release is queued until its current job finishes. It used to report success either
-  way.
-- Feature: the file list of a model picked under **Find on Civitai** or **Find on HuggingFace**
+## 1.6.0 — 2026-12-01
+
+### Added
+
+- The file list of a model picked under **Find on Civitai** or **Find on HuggingFace**
   (Image and audio) has a filter box, to find one file in a long LoRA list.
-- Feature: a **Credentials** screen in the dashboard (Frontends workspace) lists the saved
+- A **Credentials** screen in the dashboard (Frontends workspace) lists the saved
   repo tokens, hidden, with when each was last used and which frontends it covers. **Test**
   tries one (on GitHub it also says whether GitHub still accepts it and when it expires),
   **Remove** forgets one, and **Add a token** saves one. A frontend card whose repo can't be
   reached shows **No access?**, which opens it with the URL filled in. `stack credential list`
   shows the last-used date too.
-- Feature: private frontend repos no longer need a hand-edited `GITHUB_TOKEN`. When an install
+- Private frontend repos no longer need a hand-edited `GITHUB_TOKEN`. When an install
   fails to clone, the dashboard (from the local network) and a terminal ask for a read-only
   token and try again. Tokens are saved per host or owner in `stack-ui/credentials.json`
   (`stack credential add|list|remove`), so repos from two GitHub owners each use their own
   fine-grained token, and GitLab or Gitea repos work too. A new token works at once, with no
   dashboard restart. Updates, the update check and About's release check use the same tokens.
   `GITHUB_TOKEN` in `tokens.env` still works for github.com when nothing saved matches.
-- Change: removing a frontend removes it completely: its container, its image and its folder,
-  including the data it saved. It used to refuse whenever the folder held user data. What
-  can't be brought back is listed first; a terminal asks, and the dashboard's confirm says so.
-- Fix: the dashboard starts again on NVIDIA hosts whose `ldconfig -p` lists `libnvidia-ml` early.
-  `run-podman.sh` died silently there (a SIGPIPE under `pipefail`), after it had already removed
-  the running dashboard, so `stack install stackui` left no dashboard at all. It also no longer
-  dies when an NVIDIA device node is missing, and any failure now names the line it stopped at;
-  `stack` shows that instead of discarding it.
-- Feature: `stack gpu-release` frees the text model's GPU memory for image work or a game, and
+- `stack gpu-release` frees the text model's GPU memory for image work or a game, and
   `stack gpu-restore` loads the same model again in seconds, without restarting its container.
   The dashboard has **Release VRAM** / **Restore** on the text card and the VRAM planner.
   KoboldCPP now runs in admin mode for this, limited to unload and reload, behind a password made
   on each start; a KoboldCPP started before this update is stopped and started instead.
-- Feature: Fortuna can run on the CPU, or with only some layers on the GPU: `NGL=` in
+- Fortuna can run on the CPU, or with only some layers on the GPU: `NGL=` in
   `fortuna/fortuna.env`, or **GPU layers…** on the dashboard's Fortuna tab. `NGL=0` frees about
   3.3 GB on a 12 GB card for image work. The VRAM planner counts Fortuna's share accordingly.
   With no `NGL=` line nothing changes.
-- Docs: a developer wiki page, *Decision models*, on the ongoing proof of concept of moving
-  apps' decisions from the LLM to Fortuna: what changed in the stack and in Whimsy, Cantinero and
-  World Builder, and the pattern to follow. `fortuna/USE_CASES.md` has each app's results.
-- Fix: the official list no longer says Cantinero needs image and sound; it uses text only
+
+### Changed
+
+- Removing a frontend removes it completely: its container, its image and its folder,
+  including the data it saved. It used to refuse whenever the folder held user data. What
+  can't be brought back is listed first; a terminal asks, and the dashboard's confirm says so.
+
+### Fixed
+
+- **Release VRAM** for ComfyUI says what happened: how much was freed, or that ComfyUI is
+  busy and the release is queued until its current job finishes. It used to report success either
+  way.
+- The dashboard starts again on NVIDIA hosts whose `ldconfig -p` lists `libnvidia-ml` early.
+  `run-podman.sh` died silently there (a SIGPIPE under `pipefail`), after it had already removed
+  the running dashboard, so `stack install stackui` left no dashboard at all. It also no longer
+  dies when an NVIDIA device node is missing, and any failure now names the line it stopped at;
+  `stack` shows that instead of discarding it.
+- The official list no longer says Cantinero needs image and sound; it uses text only
   since it dropped expression sprites and ComfyUI.
-- Fix: the dashboard starts again on NVIDIA hosts with podman 6.2 on a composefs root (Bazzite
+- The dashboard starts again on NVIDIA hosts with podman 6.2 on a composefs root (Bazzite
   since 2026-11-23). It gets the host's `nvidia-smi` through plain bind mounts instead of the
   CDI device, whose mounts podman now id-maps under `--userns=keep-id`, which the kernel refuses
   there. The failed start also stopped `podman-restart.service` at boot, taking other
   containers' log readers with it.
+
+### Docs
+
+- A developer wiki page, *Decision models*, on the ongoing proof of concept of moving
+  apps' decisions from the LLM to Fortuna: what changed in the stack and in Whimsy, Cantinero and
+  World Builder, and the pattern to follow. `fortuna/USE_CASES.md` has each app's results.
 
 ## 1.5.2 — 2026-11-23
 
