@@ -59,6 +59,9 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - ~~Q-2: which machine?~~ Answered 2026-12-01 (user): the one this checkout is on. S-7 still asks
   before it changes running services.
 
+- **Q-3 (user):** after a restore, how does an owner switch to the restored database? Today by editing its
+  client file by hand. A `stack db use OWNER DATABASE` would do it; no step waits for this.
+
 ## Steps
 
 ### [x] S-1: `postgres/start.sh` starts a healthy server that survives being recreated
@@ -87,7 +90,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Needs: S-1
 - Done 2026-12-01: `pytest tests` → 232 passed, 2 skipped (live); `stack status --json` identical before and after.
 
-### [ ] S-3: `stack db` manages owners
+### [x] S-3: `stack db` manages owners
 - Files: `postgres/db.sh`, `stack`, tests
 - Interfaces: `stack db add OWNER [--in DATABASE]`, `list`, `show OWNER` (settings, password
   hidden), `rotate OWNER`, `drop OWNER`, `shell [DATABASE]`. Client file `clients/OWNER.env`:
@@ -101,8 +104,10 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Check: two owners in one database, one in another. Each can create a table and a vector column;
   each is refused the others' tables, and the third is refused the shared database.
 - Needs: S-2
+- Done 2026-12-01: `POSTGRES_LIVE=1 pytest tests/test_postgres_db.py` → 6 passed (owners kept apart, others'
+  roles left alone, drop, rotate; no password in the log).
 
-### [ ] S-4: Backup and restore
+### [x] S-4: Backup and restore
 - Files: `postgres/db.sh`, tests
 - Interfaces: `stack db backup [DATABASE]` → `$ECO/postgres/backups/DATABASE-YYYYMMDD-HHMMSS.dump`
   (`pg_dump -Fc`); `stack db restore FILE --as NEWDB`.
@@ -110,6 +115,8 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
   Restore keeps schemas and owners, and refuses if an owner doesn't exist or NEWDB does.
 - Check: back up, drop a table, restore as a new database, compare rows and vector values.
 - Needs: S-3
+- Done 2026-12-01: same run (restore beside the live database, cut-off file refused, failed dump replaces
+  nothing).
 
 ### [ ] S-5: Dashboard and catalog
 - Files: `stack-ui/appcode/ui/dashboard.py`, `stack`, `stack-ui/tests/test_status.py`,
@@ -163,6 +170,8 @@ provisioning from `frontend.json` (worth revisiting once two frontends use it).
 
 ## Decided while building
 
+- **D-16: `stack db` deletes no files.** A dropped owner's settings move to `dropped/`; a failed backup stays
+  as `.partial`, reported by `stack doctor`. (user)
 - **D-13: Text sorts by the builtin `C.UTF-8` provider.** Indexes can't break when the image's C library
   changes. Cost: plain sorting is by code point, so an app wanting language order names an ICU
   collation; changing the default later means dump and restore. (Claude)

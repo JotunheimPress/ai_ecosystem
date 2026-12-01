@@ -155,6 +155,20 @@ def test_off_leaves_postgres_and_down_stops_it(stack):
     assert log.index("stop fortuna-local") < log.index("stop postgres") < log.index("stop backend-router")
 
 
+def test_db_is_reached_through_stack_and_never_from_the_dashboard(stack):
+    run, eco = stack
+    r, _ = run("db")
+    assert r.returncode == 2 and "stack db add OWNER" in r.stderr
+    r, _ = run("db", "list")
+    assert r.returncode == 1 and "stack install postgres" in r.stderr
+    (eco / "postgres" / "backups").mkdir(parents=True)
+    (eco / "postgres" / "backups" / "a-1.dump.partial").touch()
+    assert "1 failed database backup" in run("doctor")[0].stdout
+    sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
+    from services import stackctl
+    assert not [v for v in stackctl.VERBS.values() if v.argv[:1] == ["db"]]
+
+
 def test_the_stop_button_keeps_the_database():
     sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
     from services import stackctl
