@@ -74,7 +74,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Done 2026-12-01: `POSTGRES_LIVE=1 pytest tests/test_postgres.py` → 8 passed (recreate, SIGKILL recovery,
   wrong password refused, no published port). Only this host was tried, not the other profile.
 
-### [ ] S-2: `stack` knows the backend
+### [x] S-2: `stack` knows the backend
 - Files: `stack`, `.gitignore` if needed, `stack-ui/tests/test_postgres.py`
 - Interfaces: `postgres` in `BACKENDS` after `router`; `CAP[postgres]=database`; `stack postgres`,
   `restart`, `logs`, `down postgres`; `stack install postgres`; a `stack doctor` line.
@@ -84,6 +84,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Check: a fake-podman test for set up and not set up; `stack status --json` is unchanged when not
   set up; existing tests pass.
 - Needs: S-1
+- Done 2026-12-01: `pytest tests` → 232 passed, 2 skipped (live); `stack status --json` identical before and after.
 
 ### [ ] S-3: `stack db` manages owners
 - Files: `postgres/db.sh`, `stack`, tests

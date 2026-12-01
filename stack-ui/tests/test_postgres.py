@@ -5,6 +5,7 @@ needs a real one and runs only with POSTGRES_LIVE=1, on scratch names and a scra
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import uuid
@@ -95,6 +96,62 @@ def test_setup_puts_the_state_directory_last(fake):
     assert "volume create ai-stack-postgres" in _log(f)
     for d in (state, state / "clients", state / "backups"):
         assert d.stat().st_mode & 0o777 == 0o700
+
+
+# ---- `stack` ----------------------------------------------------------------------------
+
+STACK = START.parents[1] / "stack"
+
+
+@pytest.fixture()
+def stack(tmp_path):
+    """`stack` in an empty ecosystem, with a podman that logs and an unreachable network."""
+    eco, bin_, log = tmp_path / "eco", tmp_path / "bin", tmp_path / "log"
+    eco.mkdir(), bin_.mkdir()
+    for name, body in {"podman": f'echo "$*" >> {log}\ncase "$*" in *pg_isready*) exit ${{PG_READY:-0}};; esac\nexit 0\n',
+                       "curl": "exit 7\n", "systemctl": "exit 1\n"}.items():
+        (bin_ / name).write_text("#!/bin/sh\n" + body)
+        (bin_ / name).chmod(0o755)
+
+    def run(*args, **over):
+        log.write_text("")
+        r = subprocess.run([str(STACK), *args], text=True, capture_output=True, timeout=60,
+                           env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "AI_ECOSYSTEM": str(eco),
+                                "STACK_GPU": "none", **over})
+        return r, log.read_text()
+    return run, eco
+
+
+def _apps(r):
+    return {a["name"]: a for a in json.loads(r.stdout)["apps"]}
+
+
+def test_not_set_up_postgres_is_nowhere(stack):
+    run, _ = stack
+    r, log = run("status", "--json")
+    assert list(_apps(r)) == ["router", "koboldcpp", "comfyui", "fortuna", "stackui"]
+    assert "pg_isready" not in log
+    r, _ = run("postgres")
+    assert r.returncode == 1 and "stack install postgres" in r.stdout
+    assert "postgres" not in run("down", "backends")[0].stdout
+
+
+def test_set_up_postgres_is_a_backend(stack):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    a = _apps(run("status", "--json")[0])["postgres"]
+    assert (a["group"], a["capability"], a["label"], a["up"]) == ("backend", "database", "Database", True)
+    assert not _apps(run("status", "--json", PG_READY="1")[0])["postgres"]["up"]
+    assert "already up" in run("postgres")[0].stdout
+
+
+def test_off_leaves_postgres_and_down_stops_it(stack):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    _, log = run("off")
+    assert "stop fortuna-local" in log and "stop postgres" not in log
+    _, log = run("down", "backends")
+    assert log.index("stop fortuna-local") < log.index("stop postgres") < log.index("stop backend-router")
 
 
 # ---- against a real podman -------------------------------------------------------------
