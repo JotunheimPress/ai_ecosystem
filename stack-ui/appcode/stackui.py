@@ -409,7 +409,7 @@ class StackUI(MainWindow):
         elif item == "up":
             self.act("up")
         elif item == "downbk":
-            self.act("off",
+            self.act("stop_backends",
                      confirm="Stop the router and every backend? Frontends keep running but lose "
                              "text, images and decisions until the backends start again. The database, if "
                              "set up, keeps running. "

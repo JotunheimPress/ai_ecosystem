@@ -158,11 +158,11 @@ def test_off_leaves_postgres_and_down_stops_it(stack):
 def test_the_stop_button_keeps_the_database():
     sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
     from services import stackctl
-    v = stackctl.VERBS["off"]
+    v = stackctl.VERBS["stop_backends"]
     assert (v.argv, v.mutating, v.target) == (["off"], True, None)
     ui = (STACK.parent / "stack-ui" / "appcode" / "stackui.py").read_text()
     button = ui.split('elif item == "downbk":')[1].split("elif item")[0]
-    assert 'self.act("off"' in button
+    assert 'self.act("stop_backends"' in button
 
 
 # ---- against a real podman -------------------------------------------------------------
