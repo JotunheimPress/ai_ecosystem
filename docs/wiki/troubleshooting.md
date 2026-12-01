@@ -55,5 +55,21 @@ and restarts the dashboard. Then hard-refresh the browser (Ctrl+Shift+R).
 **A gated download fails with 401/403.** Add `HF_TOKEN` or `CIVITAI_TOKEN` to
 `stack-ui/tokens.env` and rebuild the dashboard.
 
+**Postgres won't start: the volume is missing or empty.** It was set up before, so the stack refuses
+to start an empty database in its place. If the `ai-stack-postgres` volume was removed, the backups are
+still in `postgres/backups/`. To start over with them, move `postgres/` aside, run `stack install
+postgres` and `stack postgres`, add each owner again, then `stack db restore` (the
+backups are in the folder you moved) and `stack db use`.
+
+**A container called `postgres` is in the way.** The stack replaces only its own. Rename or remove
+yours, then run `stack postgres`.
+
+**`stack doctor`: no database backup in the last 48 hours.** Backups are skipped while Postgres is
+down. Otherwise see `journalctl --user -u ai-stack-db-backup`, and make one now with `stack db backup`. A
+`.partial` file in `postgres/backups/` is a backup that failed, usually for lack of disk space.
+
+**An app can't log in after `stack db rotate` or `stack db use`.** It still has the old settings:
+restart it.
+
 **A backend crashed.** Each one restarts itself up to 5 times. A stopped container stays around
 until its next start, so `stack logs <app>` still shows what happened.

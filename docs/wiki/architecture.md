@@ -17,11 +17,14 @@
 ```
 
 - **Everything is a Podman container** on one network, **`ai-net`**: the router, the three
-  backends, every frontend and the dashboard.
+  AI backends, the database where it is set up, every frontend and the dashboard.
 - **The router** (`backend-router`, stock `nginx:1.28-alpine`) owns the names `koboldcpp`,
   `comfyui` and `fortuna` on `ai-net` and their host ports (5001, the ComfyUI port, and
   `127.0.0.1:8009`). It forwards to the `*-local` containers, which publish nothing; text can go to
   another machine instead. Details: [`router/CLAUDE.md`](../../router/CLAUDE.md).
+- **The database is not behind the router.** Where it is set up, apps reach the container itself at
+  `postgres:5432`; people use `stack db shell`. It is left up by `stack off`. Details:
+  [`postgres/CLAUDE.md`](../../postgres/CLAUDE.md).
 - **Anything about "the copy on this GPU" bypasses the router** with `podman exec` into the
   `*-local` container, because through the router the request could reach another machine:
   `stack status`'s local probes, Fortuna's start wait, KoboldCPP asking ComfyUI to free memory.
@@ -54,6 +57,7 @@ sibling directories under the ecosystem root and is never committed:
 | `koboldcpp/` | links back into `ai-stack/koboldcpp/`, plus `models/`, `model.env`, `model-presets.json` |
 | `ComfyUI/` | `models/`, `input/`, `output/`, `user/` (incl. `comfyui.db`), `custom_nodes/` (the code is in the image) |
 | `fortuna/` | `models/` (with `.verified`/`.mismatch` stamps), `fortuna.env` |
+| `postgres/` | `clients/` (each app's connection settings), `backups/`, `dropped/`; the data itself is the podman volume `ai-stack-postgres` |
 | `router/` | `route.conf`, written only by `stack route` |
 | `model-sources.json` | where each file the dashboard downloaded came from |
 

@@ -150,8 +150,8 @@ class StackUI(MainWindow):
                           tooltip="Start the router and every backend now (stack up); "
                                   "start at boot is unchanged"),
             ToolbarButton(id="downbk", label="Stop backends", icon="mdi-stop", variant="danger",
-                          tooltip="Stop the router and every backend now; frontends keep running "
-                                  "and start at boot is unchanged"),
+                          tooltip="Stop the router and every backend now (stack off); frontends and the "
+                                  "database keep running and start at boot is unchanged"),
             ToolbarSeparator(),
             ToolbarButton(id="boot", label="Start at boot", icon="mdi-restart", toggle=True,
                           tooltip="Whether the backends start when the machine boots "
@@ -409,9 +409,10 @@ class StackUI(MainWindow):
         elif item == "up":
             self.act("up")
         elif item == "downbk":
-            self.act("down", "backends",
+            self.act("stop_backends",
                      confirm="Stop the router and every backend? Frontends keep running but lose "
-                             "text, images and decisions until the backends start again. "
+                             "text, images and decisions until the backends start again. The database, if "
+                             "set up, keeps running. "
                              "Start at boot is unchanged.")
         elif item == "ws-infra":
             self.go("infrastructure")

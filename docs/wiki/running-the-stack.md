@@ -10,7 +10,7 @@ Whether the backends **run now** and whether they **start at boot** are independ
 | You want to… | Command | Dashboard |
 |---|---|---|
 | start the backends now | `stack on` (same as `stack up`) | **Start backends** |
-| stop them now (frontends keep running) | `stack off` (same as `stack down backends`) | **Stop backends** |
+| stop them now (frontends keep running) | `stack off` (`stack down backends` also stops the database, if set up) | **Stop backends** |
 | start them at every boot | `stack boot on` | **Start at boot** toggle on |
 | keep them off after a reboot | `stack boot off` | **Start at boot** toggle off |
 | see the boot setting | `stack boot` | the toggle's label |

@@ -10,7 +10,7 @@
 #                           Gaming: stack off, plus stack boot off to stay off after a reboot.
 #   stack up              start the backends now
 #   stack status [--json] show what's up (--json: for stack-ui and scripts)
-#   stack <app>           start one app: a backend (router|koboldcpp|comfyui|fortuna),
+#   stack <app>           start one app: a backend (router|koboldcpp|comfyui|fortuna|postgres),
 #                           stackui, or an installed frontend by its repo name (stack frontends)
 #   stack frontends [--json]  list the installed frontends (each repo's frontend.json)
 #   stack frontend available [--json]  the official frontends (frontends.json) and which are installed
@@ -39,9 +39,12 @@
 #                           `stack up` does the same for a released model
 #   stack fortuna-model [list | fetch NAME | verify NAME]  Fortuna's model files (fortuna/models.table):
 #                           pinned, sha256-checked download, or re-hash one already here
+#   stack db add|list|show|rotate|drop|use|shell|backup|restore  logins, schemas and backups on
+#                           the shared database (stack db alone explains them; postgres/db.sh)
 #   stack install [target]  one-time setup: build backend images, create the network,
 #                           install the systemd unit, link onto PATH. Idempotent.
-#                           all|backends|router|koboldcpp|comfyui|fortuna|stackui|service|path
+#                           all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
+#                           (postgres, the shared database, is optional: only by name)
 #   stack doctor          check prerequisites + what's installed, change nothing
 #   stack version [--check]  the AI Ecosystem release (VERSION) and the checkout's commit;
 #                           --check: is a newer release tagged on GitHub? (asks via git, so
@@ -97,6 +100,10 @@ host_profile_load || HOST_PROFILE_BAD=1
 # router first: every backend is health-probed THROUGH it, so without it they read as down
 # and `stack up` would reload models that were already serving.
 BACKENDS=(router koboldcpp comfyui fortuna)
+# Postgres is optional (POSTGRES_PLAN.md): a backend only once `stack install postgres` has set it
+# up, which its state directory records. Until then it is in no list, no status and no `up`.
+PG_STATE="${POSTGRES_STATE:-$ECO/postgres}"
+[[ -d $PG_STATE ]] && BACKENDS=(router postgres koboldcpp comfyui fortuna)
 FRONTENDS=()   # filled from the installed repos' frontend.json by load_frontends
 # Control apps are shown and startable like the rest, but deliberately excluded from
 # `down all` / `down frontends`: stack-ui is the thing you're clicking in, and having a
@@ -115,6 +122,9 @@ reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats
 # Typed decisions (/v1/systemone): JevK5 on llama.cpp. Up = model loaded (fortuna/CLAUDE.md).
 # The router publishes it on loopback only; frontends use http://fortuna:8009 on ai-net.
 reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/no, choice, score (JevK5)" container fortuna-local
+# No host port and no HTTP: reached as postgres:5432 on ai-net, asked with pg_isready (is_up). No
+# LOCAL_PROBE row either, since those mean "reached through the router".
+reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "${POSTGRES_CONTAINER:-postgres}"
 # Containerized like everything else, but with the host podman socket and session bus
 # mounted so it can drive them. Loopback-only by design (see stack-ui/CLAUDE.md).
 reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for the stack itself"    container stackui
@@ -132,6 +142,7 @@ declare -A LABEL=(
   [koboldcpp]="Oracle"
   [comfyui]="Morpheus"
   [fortuna]="Fortuna"
+  [postgres]="Database"
   [stackui]="AI Ecosystem"
 )
 
@@ -143,6 +154,7 @@ declare -A CAP=(
   [koboldcpp]=text
   [comfyui]=image-sound
   [fortuna]=decision
+  [postgres]=database
 )
 
 # How to ask THIS machine's copy of a backend whether it is up, bypassing the router: run
@@ -183,7 +195,7 @@ declare -A LOCAL_PROBE=(
 # skipped and reported by `stack doctor`, never fatal: one broken clone mustn't take the
 # whole launcher down. Names a command or a built-in app already uses are refused, since
 # `stack <name>` would never reach them.
-FRONTEND_RESERVED=("${BACKENDS[@]}" "${CONTROL[@]}" all backends frontends
+FRONTEND_RESERVED=("${BACKENDS[@]}" "${CONTROL[@]}" postgres db all backends frontends
   menu on enable off disable gaming up status st down restart logs route install setup
   doctor check help fortuna-model gpu-release gpu-restore boot version frontend)
 
@@ -349,7 +361,7 @@ cmd_frontends() {
 #         "brand": "My App", "description": "…", "icon": "mdi-…",   for listings
 #         "port": 7870, "https_port": 7871,         = its frontend.json; https_port optional
 #         "container": "my-app",                    = its frontend.json
-#         "needs": ["text", "image-sound", "decision"],   capabilities it uses (CAP)
+#         "needs": ["text", "image-sound", "decision", "database"],   capabilities it uses (CAP)
 #         "min_stack": "1.2.0" } ] }                optional: oldest AI Ecosystem it runs on
 CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 
@@ -358,7 +370,7 @@ CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 # staged clone's checked manifest instead.
 frontend_catalog() {
   local builtin_ports="${PORT[router]} ${PORT[comfyui]} ${PORT[fortuna]} ${PORT[stackui]}"
-  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} ${CNAME[stackui]}"
+  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} ${CNAME[postgres]} ${CNAME[stackui]}"
   # stdin carries this script (python3 -), so the installed list travels in the environment.
   local installed; installed="$(cat)"
   INSTALLED="$installed" python3 - "$CATALOG" "$STACK_VERSION" "$ECO" "$builtin_ports" "$builtin_names" "$@" \
@@ -373,7 +385,7 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 ICON = re.compile(r"^mdi-[a-z0-9-]+$")
 URL = re.compile(r"^(https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._~/-]+|file:///[A-Za-z0-9._~/-]+)$")
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-CAPS = {"text", "image-sound", "decision"}
+CAPS = {"text", "image-sound", "decision", "database"}
 CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
 def ver(v):
@@ -880,6 +892,12 @@ frontend_remove() {
   fi
   rm -rf "${dir:?}"
   echo "${C_GREEN}removed $name${C_OFF} ($dir)"
+  # Its data on the shared database is not in its folder, and is never dropped from here.
+  local owner="${name,,}"; owner="${owner//[-.]/_}"
+  if [[ -f $PG_STATE/clients/$owner.env ]]; then
+    echo "  its database login and data are kept: stack db drop $owner deletes them"
+  fi
+  return 0
 }
 
 # Is a newer release out for each installed frontend? Asks every frontend's origin for its
@@ -967,10 +985,16 @@ is_up() {
   if [[ $1 == koboldcpp ]]; then
     local b; b=$(curl -sf --max-time 3 "${HEALTH[$1]}" 2>/dev/null) \
       && ! [[ $b =~ \"(koboldcpp/)?inactive\" ]]
+  elif [[ $1 == postgres ]]; then
+    # Over TCP: during first-run setup its server answers on the socket alone.
+    timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
   else
     curl -sf --max-time 3 -o /dev/null "${HEALTH[$1]}" 2>/dev/null
   fi
 }
+
+# Where people find an app that is up: every one has a page or port here except Postgres.
+app_address() { [[ $1 == postgres ]] && echo "postgres:${PORT[postgres]} on $NET" || echo "http://localhost:${PORT[$1]}"; }
 
 # PID currently listening on a host port ("" if free). Used by the `proc` kind — no
 # app uses it today (ComfyUI, the last one, is now a container), but the branch is
@@ -1028,6 +1052,7 @@ start_app() {
     comfyui)   "$SELF/comfyui/start.sh" >/dev/null ;;
     # Returns once the model is loaded; stderr says what's missing (e.g. the GGUF).
     fortuna)   "$SELF/fortuna/start.sh" >/dev/null ;;
+    postgres)  "$SELF/postgres/start.sh" >/dev/null ;;
     # Ships in this checkout, like the comfyui recipe — hence $SELF, not $ECO.
     # stderr shown, as for the backends: its warnings and, on failure, where it stopped.
     stackui)   "$SELF/stack-ui/run-podman.sh" >/dev/null ;;
@@ -1149,6 +1174,9 @@ print(json.dumps(out))
 
 start_one() {
   local a=$1
+  if [[ $a == postgres && ! -d $PG_STATE ]]; then
+    echo "  ${C_RED}✗${C_OFF} postgres is not set up — run: stack install postgres"; return 1
+  fi
   # Reached through the router, so it has to be up first (see BACKENDS).
   if [[ -n ${LOCAL_PROBE[$a]:-} ]] && ! is_up router; then start_one router || return 1; fi
   # A running router keeps the config it started with; recreate it when that has changed
@@ -1183,7 +1211,7 @@ start_one() {
   if wait_up "$a" "$([[ $a == koboldcpp ]] && echo 60 || echo 30)"; then
     local note=""
     [[ "${KIND[$a]}" == proc ]] && note=" ${C_DIM}(pid $(port_pid "${PORT[$a]}"))${C_OFF}"
-    if serves_local "$a"; then echo "  ${C_GREEN}✓${C_OFF} $a up at http://localhost:${PORT[$a]}$note"
+    if serves_local "$a"; then echo "  ${C_GREEN}✓${C_OFF} $a up at $(app_address "$a")$note"
     else echo "  ${C_GREEN}✓${C_OFF} $a local copy up ${C_DIM}(text is routed to $(route_now); stack route local serves it)${C_OFF}"; fi
   else
     echo "  ${C_RED}✗${C_OFF} $a did not come up — check: stack logs $a"
@@ -1399,8 +1427,13 @@ cmd_on() {
   return $rc
 }
 
+# Postgres stays: it uses no GPU, and open frontends need it. `stack down backends` (and so a
+# shutdown) does stop it.
 cmd_off() {
-  cmd_down backends
+  local a
+  while read -r a; do
+    [[ $a == postgres ]] || { echo "==> stopping $a"; stop_app "$a"; }
+  done < <(backends_reversed)
   echo "${C_RED}AI backends stopped${C_OFF}$([ "$HOST_GPU" = nvidia ] && echo " — GPU free to game")."
   boot_note
 }
@@ -1763,6 +1796,45 @@ install_fortuna() {
   fortuna_model_check
 }
 
+# Optional, so only on its own name: not part of `install all` or `install backends`.
+install_postgres() {
+  step "postgres"
+  "$SELF/postgres/start.sh" --setup || { warn "setup failed"; return 1; }
+  ok "set up — start with: stack postgres (then at every stack up)"
+  install_db_backup
+}
+
+# Daily backups (stack db nightly): a timer of its own, since `stack boot` is about the backends.
+# Copies, never symlinks, for the same reason as install_service.
+DB_TIMER="ai-stack-db-backup"
+install_db_backup() {
+  local dir="$HOME/.config/systemd/user" ext
+  mkdir -p "$dir" || return 1
+  for ext in service timer; do
+    sed "s|@SELF@|$SELF|g" "$SELF/$DB_TIMER.$ext" > "$dir/$DB_TIMER.$ext" || { warn "could not write $DB_TIMER.$ext"; return 1; }
+  done
+  if systemctl --user daemon-reload && systemctl --user enable --now "$DB_TIMER.timer" >/dev/null 2>&1; then
+    ok "daily backups on (03:30, 7 kept per database)"
+  else
+    warn "daily backups not on — run: systemctl --user enable --now $DB_TIMER.timer"
+  fi
+}
+db_backup_check() {   # for doctor
+  local n
+  n="$(find "$PG_STATE/backups" -maxdepth 1 -name '*.partial' 2>/dev/null | wc -l)"
+  ((n == 0)) || warn "$n failed database backup(s) in $PG_STATE/backups (*.partial) — check disk space, then delete them"
+  if [ "$(systemctl --user is-enabled "$DB_TIMER.timer" 2>/dev/null)" != enabled ]; then
+    warn "daily database backups are off — stack install postgres"
+  fi
+  # Nothing to back up before the first owner.
+  compgen -G "$PG_STATE/clients/*.env" >/dev/null || return 0
+  if [ -z "$(find "$PG_STATE/backups" -maxdepth 1 -name '*.dump' -mmin -2880 2>/dev/null)" ]; then
+    warn "no database backup in the last 48 hours — stack db backup (log: journalctl --user -u $DB_TIMER)"
+  else
+    ok "database backed up in the last 48 hours"
+  fi
+}
+
 # One line about the model Fortuna will boot: present, and sha256-verified? Read-only — the
 # recipe compares the file with its stamp and never hashes here (fortuna/start.sh --check).
 fortuna_model_check() {
@@ -1826,8 +1898,8 @@ install_stackui() {
 
 cmd_install() {
   local t=${1:-all} rc=0
-  case "$t" in all|backends|router|koboldcpp|comfyui|fortuna|stackui|service|path) ;;
-    *) echo "unknown install target: $t (all|backends|router|koboldcpp|comfyui|fortuna|stackui|service|path)"; return 1 ;;
+  case "$t" in all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path) ;;
+    *) echo "unknown install target: $t (all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path)"; return 1 ;;
   esac
   echo "${C_B}ai-stack install${C_OFF} — target: $t   ${C_DIM}(idempotent; weights are never downloaded)${C_OFF}"
   echo "${C_B}Prerequisites${C_OFF}"; check_prereqs || rc=1
@@ -1844,6 +1916,7 @@ cmd_install() {
     [[ "$t" == fortuna ]] && { echo "${C_B}Backends${C_OFF}"; ensure_net; }
     install_fortuna || rc=1
   fi
+  if [[ "$t" == postgres ]]; then echo "${C_B}Backends${C_OFF}"; ensure_net; install_postgres || rc=1; fi
   if [[ "$t" == all || "$t" == stackui ]]; then
     echo "${C_B}AI Ecosystem${C_OFF}"; install_stackui || rc=1
   fi
@@ -1870,6 +1943,12 @@ cmd_doctor() {
   podman image exists "$IMG_COMFY"  && ok "$IMG_COMFY"  || warn "$IMG_COMFY missing — stack install comfyui"
   podman image exists "$IMG_FORTUNA" && ok "$IMG_FORTUNA" || warn "$IMG_FORTUNA missing — stack install fortuna"
   fortuna_model_check
+  if [[ -d $PG_STATE ]]; then
+    local pg; if pg="$("$SELF/postgres/start.sh" --check 2>&1)"; then ok "$pg"; else warn "$pg"; fi
+    db_backup_check
+  else
+    echo "  ${C_DIM}- database not set up (optional) — stack install postgres${C_OFF}"
+  fi
   case "$(stackui_image_state)" in
     current) ok "$IMG_STACKUI" ;;
     stale)   warn "$IMG_STACKUI is older than stack-ui/ in this checkout — stack install stackui" ;;
@@ -1941,6 +2020,7 @@ case "${1:-}" in
   boot)      cmd_boot "${2:-}" ;;
   install|setup) cmd_install "${2:-all}" ;;
   doctor|check)  cmd_doctor ;;
+  db)        "$SELF/postgres/db.sh" "${@:2}" ;;
   frontends) cmd_frontends "${2:-}" ;;
   frontend)  cmd_frontend "${@:2}" ;;
   credential|credentials) cmd_credential "${@:2}" ;;

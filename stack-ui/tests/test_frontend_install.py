@@ -184,6 +184,22 @@ def test_remove_yes_deletes_everything_data_included(env):
     assert "rm -f demo" in log and "rmi localhost/demo:latest" in log
 
 
+def test_remove_keeps_the_database_login_and_says_so(env):
+    env["run"]("frontend", "add", "demo")
+    client = env["eco"] / "postgres" / "clients" / "demo.env"
+    client.parent.mkdir(parents=True)
+    client.write_text("PGUSER=demo\n")
+    out = env["run"]("frontend", "remove", "--yes", "demo").stdout
+    assert "removed demo" in out and "stack db drop demo" in out and client.exists()
+    assert "psql" not in env["log"].read_text()
+
+
+def test_a_frontend_can_need_the_database(env):
+    env["catalog"](needs=["text", "database"])
+    [row] = _available(env)
+    assert row["needs"] == ["text", "database"] and row["problems"] == []
+
+
 def test_remove_finds_the_image_of_a_frontend_that_never_ran(env):
     # No container to ask: the image comes from the start script's IMAGE= line.
     env["run"]("frontend", "add", "demo")

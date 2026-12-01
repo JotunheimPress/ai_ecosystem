@@ -86,9 +86,11 @@ VERBS: dict[str, Verb] = {
     "frontend_check": Verb(["frontend", "check", "--json"], False, timeout=60),
     "logs":    Verb(["logs"], False, target="app", stream=True),
     # mutating — phase 1. What runs now (up / down) and start-at-boot (boot_on / boot_off) are
-    # separate settings; `stack on`/`off` are the same as up / down backends, so not listed.
+    # separate settings; `stop_backends` is `stack off`: down backends without the
+    # database: what the Stop backends button runs. `stack on` is `up`, so not listed.
     "up":      Verb(["up"], True, stream=True),
     "down":    Verb(["down"], True, target="down", stream=True),
+    "stop_backends": Verb(["off"], True, stream=True),
     "restart": Verb(["restart"], True, target="app", stream=True),
     # `stack <app>` — the bare-app-name form that starts one thing
     "start":   Verb([], True, target="app", stream=True),

@@ -16,6 +16,20 @@ releases*).
 
 ## Unreleased
 
+### Added
+
+- **A shared database, optional:** PostgreSQL 18 with pgvector, as `postgres:5432` for apps on
+  `ai-net` (no host port). `stack install postgres` sets it up; `stack up` then starts it with the
+  other backends, and the dashboard has a Database card. `stack db` gives each app its own login and
+  schema, and makes and restores backups. They are also made daily at 03:30, keeping the newest 7 of
+  each database, and `stack doctor` says when they are missing or old.
+
+### Changed
+
+- `stack off` and the dashboard's **Stop backends** leave the database running, if it is set up.
+  `stack down backends` stops it.
+- Removing a frontend leaves its data in the shared database; `stack db drop` removes that.
+
 ## 1.6.0 — 2026-12-01
 
 ### Added

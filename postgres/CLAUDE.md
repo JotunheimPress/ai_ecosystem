@@ -1,0 +1,31 @@
+# Postgres — the shared database
+
+PostgreSQL 18 + pgvector for frontends and services on `ai-net`, as `postgres:5432`. Optional:
+nothing exists until it is set up. Plan and decisions: `POSTGRES_PLAN.md`.
+
+- **`start.sh --setup`** pulls the image and creates the volume, the superuser secret and
+  `$ECO/postgres/`; the directory comes last, because its existence means "set up".
+- **`start.sh`** recreates the container and waits for TCP connections (up to 120 s: crash
+  recovery). **`--check`** is read-only.
+- **It never creates an empty database where data was.** Set up but no volume → refused. Started
+  before (`$ECO/postgres/initialized`) but no `PG_VERSION` in the volume → refused.
+- **It replaces only its own container**, known by the `ai-stack.config` label: `postgres` is a
+  name people use for their own.
+- **Stop before remove**, 60 s: `podman rm -f` alone can kill it mid-write.
+- **No host port, no router.** People get in with `podman exec`, over the socket.
+- **The volume mounts at `/var/lib/postgresql`** (18's layout), never `.../data`.
+- **The image is pinned by digest.** A new minor: change the digest. A new major can't read the
+  data: dump and restore. Text sorts by the builtin `C.UTF-8`, so a C library change in the image
+  can't corrupt indexes; an app that wants language sorting names an ICU collation.
+- **`db.sh` is `stack db`** (terminal only): owners, backups, restore. What is the stack's is recorded
+  in Postgres comments, and nothing else is touched. Passwords go in on stdin and come out only in
+  `$ECO/postgres/clients/OWNER.env` (600). It deletes only old backups: a dropped owner's settings
+  move to `dropped/`, a failed backup stays `.partial`, which `stack doctor` reports.
+- **Daily backups:** `ai-stack-db-backup.timer` (templates at the repo root, installed and enabled by
+  `stack install postgres`) runs `stack db nightly` at 03:30. A database is pruned to its newest 7 only
+  after its own new backup succeeded; backups made by hand count. Skipped while Postgres is down.
+- **Restore makes a new database;** the owner's client file still names the old one until
+  `stack db use OWNER DATABASE`.
+- `POSTGRES_STATE|CONTAINER|VOLUME|SECRET|NET` override every name, for tests.
+
+Tests: `stack-ui/tests/test_postgres.py`, `test_postgres_db.py`; the live ones need `POSTGRES_LIVE=1`.
