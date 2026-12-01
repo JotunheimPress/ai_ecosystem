@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -167,6 +168,40 @@ def test_db_is_reached_through_stack_and_never_from_the_dashboard(stack):
     sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
     from services import stackctl
     assert not [v for v in stackctl.VERBS.values() if v.argv[:1] == ["db"]]
+
+
+def test_install_turns_daily_backups_on(stack, tmp_path):
+    run, eco = stack
+    home = tmp_path / "home"
+    home.mkdir()
+    (tmp_path / "bin" / "systemctl").write_text(f'#!/bin/sh\necho "$*" >> {tmp_path}/systemctl.log\nexit 0\n')
+    run("install", "postgres", HOME=str(home))
+    units = home / ".config" / "systemd" / "user"
+    service = (units / "ai-stack-db-backup.service").read_text()
+    assert f"ExecStart={STACK} db nightly" in service and "@SELF@/" not in service
+    assert "03:30" in (units / "ai-stack-db-backup.timer").read_text()
+    assert "--user enable --now ai-stack-db-backup.timer" in (tmp_path / "systemctl.log").read_text()
+
+
+def test_doctor_warns_about_old_backups(stack):
+    run, eco = stack
+    (eco / "postgres" / "backups").mkdir(parents=True)
+    (eco / "postgres" / "clients").mkdir()
+    assert "last 48 hours" not in run("doctor")[0].stdout           # no owner, nothing to back up
+    (eco / "postgres" / "clients" / "a.env").touch()
+    dump = eco / "postgres" / "backups" / "a-20260101-033000.dump"
+    dump.touch()
+    assert "backed up in the last 48 hours" in run("doctor")[0].stdout
+    old = time.time() - 49 * 3600
+    os.utime(dump, (old, old))
+    assert "no database backup in the last 48 hours" in run("doctor")[0].stdout
+
+
+def test_nightly_is_skipped_while_postgres_is_down(stack):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    r, log = run("db", "nightly", PG_READY="1")
+    assert r.returncode == 0 and "skipped" in r.stdout and "pg_dump" not in log
 
 
 def test_the_dashboard_has_a_database_card():

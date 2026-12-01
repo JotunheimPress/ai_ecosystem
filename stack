@@ -39,8 +39,8 @@
 #                           `stack up` does the same for a released model
 #   stack fortuna-model [list | fetch NAME | verify NAME]  Fortuna's model files (fortuna/models.table):
 #                           pinned, sha256-checked download, or re-hash one already here
-#   stack db add|list|show|rotate|drop|shell|backup|restore  logins, schemas and backups on the
-#                           shared database (stack db alone lists them; postgres/db.sh)
+#   stack db add|list|show|rotate|drop|use|shell|backup|restore  logins, schemas and backups on
+#                           the shared database (stack db alone explains them; postgres/db.sh)
 #   stack install [target]  one-time setup: build backend images, create the network,
 #                           install the systemd unit, link onto PATH. Idempotent.
 #                           all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
@@ -1801,6 +1801,38 @@ install_postgres() {
   step "postgres"
   "$SELF/postgres/start.sh" --setup || { warn "setup failed"; return 1; }
   ok "set up — start with: stack postgres (then at every stack up)"
+  install_db_backup
+}
+
+# Daily backups (stack db nightly): a timer of its own, since `stack boot` is about the backends.
+# Copies, never symlinks, for the same reason as install_service.
+DB_TIMER="ai-stack-db-backup"
+install_db_backup() {
+  local dir="$HOME/.config/systemd/user" ext
+  mkdir -p "$dir" || return 1
+  for ext in service timer; do
+    sed "s|@SELF@|$SELF|g" "$SELF/$DB_TIMER.$ext" > "$dir/$DB_TIMER.$ext" || { warn "could not write $DB_TIMER.$ext"; return 1; }
+  done
+  if systemctl --user daemon-reload && systemctl --user enable --now "$DB_TIMER.timer" >/dev/null 2>&1; then
+    ok "daily backups on (03:30, 7 kept per database)"
+  else
+    warn "daily backups not on — run: systemctl --user enable --now $DB_TIMER.timer"
+  fi
+}
+db_backup_check() {   # for doctor
+  local n
+  n="$(find "$PG_STATE/backups" -maxdepth 1 -name '*.partial' 2>/dev/null | wc -l)"
+  ((n == 0)) || warn "$n failed database backup(s) in $PG_STATE/backups (*.partial) — check disk space, then delete them"
+  if [ "$(systemctl --user is-enabled "$DB_TIMER.timer" 2>/dev/null)" != enabled ]; then
+    warn "daily database backups are off — stack install postgres"
+  fi
+  # Nothing to back up before the first owner.
+  compgen -G "$PG_STATE/clients/*.env" >/dev/null || return 0
+  if [ -z "$(find "$PG_STATE/backups" -maxdepth 1 -name '*.dump' -mmin -2880 2>/dev/null)" ]; then
+    warn "no database backup in the last 48 hours — stack db backup (log: journalctl --user -u $DB_TIMER)"
+  else
+    ok "database backed up in the last 48 hours"
+  fi
 }
 
 # One line about the model Fortuna will boot: present, and sha256-verified? Read-only — the
@@ -1913,8 +1945,7 @@ cmd_doctor() {
   fortuna_model_check
   if [[ -d $PG_STATE ]]; then
     local pg; if pg="$("$SELF/postgres/start.sh" --check 2>&1)"; then ok "$pg"; else warn "$pg"; fi
-    pg="$(find "$PG_STATE/backups" -maxdepth 1 -name '*.partial' 2>/dev/null | wc -l)"
-    ((pg == 0)) || warn "$pg failed database backup(s) in $PG_STATE/backups (*.partial) — check disk space, then delete them"
+    db_backup_check
   else
     echo "  ${C_DIM}- database not set up (optional) — stack install postgres${C_OFF}"
   fi

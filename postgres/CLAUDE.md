@@ -19,9 +19,13 @@ nothing exists until it is set up. Plan and decisions: `POSTGRES_PLAN.md`.
   can't corrupt indexes; an app that wants language sorting names an ICU collation.
 - **`db.sh` is `stack db`** (terminal only): owners, backups, restore. What is the stack's is recorded
   in Postgres comments, and nothing else is touched. Passwords go in on stdin and come out only in
-  `$ECO/postgres/clients/OWNER.env` (600). It deletes no files: a dropped owner's settings move to
-  `dropped/`, a failed backup stays `.partial`, which `stack doctor` reports.
-- **Restore makes a new database;** the owner's client file still names the old one.
+  `$ECO/postgres/clients/OWNER.env` (600). It deletes only old backups: a dropped owner's settings
+  move to `dropped/`, a failed backup stays `.partial`, which `stack doctor` reports.
+- **Daily backups:** `ai-stack-db-backup.timer` (templates at the repo root, installed and enabled by
+  `stack install postgres`) runs `stack db nightly` at 03:30. A database is pruned to its newest 7 only
+  after its own new backup succeeded; backups made by hand count. Skipped while Postgres is down.
+- **Restore makes a new database;** the owner's client file still names the old one until
+  `stack db use OWNER DATABASE`.
 - `POSTGRES_STATE|CONTAINER|VOLUME|SECRET|NET` override every name, for tests.
 
 Tests: `stack-ui/tests/test_postgres.py`, `test_postgres_db.py`; the live ones need `POSTGRES_LIVE=1`.

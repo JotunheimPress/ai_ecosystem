@@ -11,10 +11,12 @@
 #   stack db shell [DATABASE]            psql as the superuser
 #   stack db backup [DATABASE]           one database, or every one of the stack's
 #   stack db restore FILE --as NEWDB     into a new database; never over an existing one
+#   stack db use OWNER DATABASE          point an owner at another database that holds its schema
 #
 # Which roles and databases are the stack's is recorded in their Postgres comments ("ai-stack
-# owner: DATABASE", "ai-stack database"); others are never touched. This script deletes no files:
-# a dropped owner's settings move to dropped/, a failed backup stays as .partial (stack doctor).
+# owner: DATABASE", "ai-stack database"); others are never touched. The only files ever deleted
+# are old backups, by `nightly` (the daily timer): a dropped owner's settings move to dropped/, a
+# failed backup stays as .partial (stack doctor).
 set -euo pipefail
 umask 077
 
@@ -26,7 +28,7 @@ CLIENTS="${STATE}/clients"
 BACKUPS="${STATE}/backups"
 
 die() { echo "db: $*" >&2; exit 1; }
-usage() { sed -n '5,13s/^# \{0,3\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+usage() { sed -n '5,14s/^# \{0,3\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 
 name_ok() {   # $1 = what it is, $2 = the name
   [[ $2 =~ ^[a-z][a-z0-9_]{0,47}$ ]] \
@@ -176,6 +178,43 @@ cmd_backup() {
   return $rc
 }
 
+# What the timer runs. A database is pruned only right after its own new backup succeeded, and
+# only of files named exactly like its backups; its newest KEEP stay. Databases that no longer
+# exist are never pruned, so the backup `drop` made is kept.
+KEEP=7
+cmd_nightly() {
+  [ $# = 0 ] || usage
+  local d dbs rc=0
+  dbs="$(our_dbs)"
+  for d in $dbs; do
+    if backup_one "$d"; then prune "$d" || rc=1; else rc=1; fi
+  done
+  return $rc
+}
+prune() {   # $1 = database
+  local old
+  find "${BACKUPS:?}" -maxdepth 1 -type f -regextype posix-extended \
+       -regex ".*/$1-[0-9]{8}-[0-9]{6}\.dump" -printf '%f\n' \
+    | sort -r | tail -n +$((KEEP + 1)) \
+    | while read -r old; do rm -- "${BACKUPS:?}/${old:?}" && echo "removed old backup $old"; done
+}
+
+cmd_use() {   # after a restore: the owner's settings name the other database from now on
+  [ $# = 2 ] || usage
+  local o=$1 d=$2 f
+  need_owner "$o"; name_ok database "$d"
+  db_ours "$d" || die "no database '$d' of the stack's (stack db list)"
+  [ -n "$(ask "select 1 from pg_namespace n join pg_roles r on r.oid = n.nspowner
+               where n.nspname = '$o' and r.rolname = '$o'" "$d")" ] || die "'$o' has no schema in '$d'"
+  f="${CLIENTS}/$o.env"
+  [ -f "$f" ] || die "$f is missing — stack db rotate $o writes a new one, then try again"
+  admit "$o" "$d"
+  ask "comment on role \"$o\" is 'ai-stack owner: $d'"
+  sed -E -e "s/^PGDATABASE=.*/PGDATABASE=$d/" -e "s#^(DATABASE_URL=.*/)[^/]*\$#\1$d#" "$f" >"$f.new"
+  mv -f "$f.new" "$f"
+  echo "'$o' uses '$d' from now on ('$DB' is kept) — restart what uses it"
+}
+
 cmd_restore() {
   [[ $# = 3 && $2 == --as ]] || usage
   local file=$1 d=$3 toc owners o
@@ -209,10 +248,16 @@ cmd_drop() {
                     where r.rolname = '$o' and b.datname <> '$DB'" | tr '\n' ' ')"
   [ -z "$elsewhere" ] || die "'$o' also owns data in: ${elsewhere}— drop those databases first (stack db shell)"
   [ -t 0 ] || die "drop asks for confirmation, so it needs a terminal"
-  count="$(ask "select count(*) from pg_shdescription where classoid = 'pg_authid'::regclass
-                and description = 'ai-stack owner: $DB'")"
-  if db_exists "$DB"; then f="$(backup_one "$DB")"; echo "backup: $f"; fi
-  if [ "$count" = 1 ]; then echo "This deletes database '$DB' and the login '$o'."
+  # Anyone else in this database: an owner who lives here, or one whose restored copy is here.
+  count="$(ask "select count(*) from pg_shdescription d join pg_roles r on r.oid = d.objoid
+                where d.classoid = 'pg_authid'::regclass and d.description = 'ai-stack owner: $DB'
+                and r.rolname <> '$o'")"
+  if db_exists "$DB"; then
+    count=$((count + $(ask "select count(*) from pg_namespace n join pg_roles r on r.oid = n.nspowner
+                            where r.rolname not in ('$o', 'postgres') and r.rolname !~ '^pg_'" "$DB")))
+    f="$(backup_one "$DB")"; echo "backup: $f"
+  fi
+  if [ "$count" = 0 ]; then echo "This deletes database '$DB' and the login '$o'."
   else echo "This deletes schema '$o' in '$DB' and the login '$o'; the other owners stay."; fi
   read -r -p "Type $o to go on: " ans
   [ "$ans" = "$o" ] || die "not dropped"
@@ -220,7 +265,7 @@ cmd_drop() {
 alter role "$o" nologin;
 select pg_terminate_backend(pid) from pg_stat_activity where usename = '$o' \g /dev/null
 EOF
-  if [ "$count" = 1 ]; then ask "drop database if exists \"$DB\""
+  if [ "$count" = 0 ]; then ask "drop database if exists \"$DB\""
   else ask "drop owned by \"$o\"" "$DB"; fi      # no cascade: another owner's object stops it
   ask "drop role \"$o\""
   if [ -f "${CLIENTS}/$o.env" ]; then
@@ -232,9 +277,13 @@ EOF
 
 [ $# -ge 1 ] || usage
 verb=$1; shift
-case "$verb" in add|list|show|rotate|drop|shell|backup|restore) ;; *) usage ;; esac
+case "$verb" in add|list|show|rotate|drop|use|shell|backup|restore|nightly) ;; *) usage ;; esac
 [ -d "$STATE" ] || die "Postgres is not set up — stack install postgres"
-podman exec "$C" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null || die "Postgres is not running — stack postgres"
+if ! podman exec "$C" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; then
+  # A stopped database is a choice (stack down), not a failed backup.
+  if [ "$verb" = nightly ]; then echo "Postgres is not running — backups skipped"; exit 0; fi
+  die "Postgres is not running — stack postgres"
+fi
 if [ "$verb" = shell ]; then
   [ $# -le 1 ] || usage
   if [ $# = 1 ]; then name_ok database "$1"; fi

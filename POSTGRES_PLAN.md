@@ -59,8 +59,8 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - ~~Q-2: which machine?~~ Answered 2026-12-01 (user): the one this checkout is on. S-7 still asks
   before it changes running services.
 
-- **Q-3 (user):** after a restore, how does an owner switch to the restored database? Today by editing its
-  client file by hand. A `stack db use OWNER DATABASE` would do it; no step waits for this.
+- ~~Q-3: how does an owner switch to a restored database?~~ Answered 2026-12-01 (user): `stack db use OWNER
+  DATABASE`, built with S-6.
 
 ## Steps
 
@@ -129,12 +129,14 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Needs: S-3
 - Done 2026-12-01: `pytest tests` passes. The card has not been seen in a browser yet: S-7 does that.
 
-### [ ] S-6: Daily backups
+### [x] S-6: Daily backups
 - Files: a systemd service and timer template, `stack`, tests
 - Values: 03:30, keep the newest 7 per database, never delete the last good one; skipped with a log
   line when Postgres is down. `stack doctor` warns when the newest backup is over 48 h old.
 - Check: run the service by hand twice; the retention test uses fake dates.
 - Needs: S-4
+- Done 2026-12-01: `pytest tests` → 240 passed; live: nightly run twice with dated files, newest 7 kept, nothing
+  else touched, nothing pruned after a failed backup. The systemd timer itself is first run in S-7.
 
 ### [ ] S-7: Set up on this machine (changes running services: ask first)
 - Pulls the image, creates volume, secret and state directory, starts the server. Other backends
@@ -171,8 +173,11 @@ provisioning from `frontend.json` (worth revisiting once two frontends use it).
 
 ## Decided while building
 
-- **D-16: `stack db` deletes no files.** A dropped owner's settings move to `dropped/`; a failed backup stays
-  as `.partial`, reported by `stack doctor`. (user)
+- **D-16: `stack db` deletes no files but old backups.** A dropped owner's settings move to `dropped/`; a failed
+  backup stays as `.partial`, reported by `stack doctor`. The nightly run deletes only files named exactly
+  like a database's backups, only after that database's new backup succeeded, never its newest 7. Backups made
+  by hand count too. (user)
+- **D-17: `drop` keeps a database that holds anyone else's schema,** counting restored copies. (Claude)
 - **D-13: Text sorts by the builtin `C.UTF-8` provider.** Indexes can't break when the image's C library
   changes. Cost: plain sorting is by code point, so an app wanting language order names an ICU
   collation; changing the default later means dump and restore. (Claude)

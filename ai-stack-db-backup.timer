@@ -1,0 +1,11 @@
+# Template: `stack install postgres` installs and enables it.
+[Unit]
+Description=AI stack database backups, daily
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# A night the machine was off is made up for when it is next on.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

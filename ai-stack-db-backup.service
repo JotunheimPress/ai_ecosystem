@@ -1,0 +1,10 @@
+# Template: `stack install postgres` writes it with the checkout's path in place of @SELF@.
+[Unit]
+Description=AI stack database backups
+Documentation=file:@SELF@/postgres/CLAUDE.md
+After=ai-stack-backends.service
+
+[Service]
+Type=oneshot
+ExecStart=@SELF@/stack db nightly
+TimeoutStartSec=3600

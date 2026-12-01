@@ -144,6 +144,80 @@ def test_backup_and_restore(server, tmp_path):
 
 
 @live
+def test_use_switches_to_a_restored_database(server):
+    env, n = server
+    for a in (("a", "--in", "shared"), ("b", "--in", "shared"), ("c",)):
+        _ok(env, "add", *a)
+    for o in "ab":
+        assert _as(n, env, o, "create table t (i int); insert into t values (1)").returncode == 0
+    f = _ok(env, "backup", "shared").strip()
+    assert _as(n, env, "a", "update t set i = 2").returncode == 0
+    _ok(env, "restore", f, "--as", "shared_old")
+    before = _client(env, "a")
+    assert "no schema" in _db(env, "use", "c", "shared_old").stderr
+    assert _db(env, "use", "a", "postgres").returncode == 1
+    _ok(env, "use", "a", "shared_old")
+    after = _client(env, "a")
+    assert after["PGPASSWORD"] == before["PGPASSWORD"] and after["PGDATABASE"] == "shared_old"
+    assert after["DATABASE_URL"] == f"postgresql://a:{before['PGPASSWORD']}@postgres:5432/shared_old"
+    assert _as(n, env, "a", "select i from t").stdout.strip() == "1"
+    assert ["a", "shared_old"] in [line.split()[:2] for line in _ok(env, "list").splitlines()]
+    # b still has a copy in shared_old: dropping a must not take the database with it.
+    _ok(env, "use", "a", "shared")
+    _ok(env, "use", "a", "shared_old")
+    _sql_in(n, "shared", "drop schema a cascade")
+    _sql(n, "revoke all on database shared from a")
+    subprocess.run(["sleep", "1.1"])
+    out = subprocess.run(["script", "-qec", f"{DB} drop a", "/dev/null"], input="a\n", text=True,
+                         capture_output=True, env={**os.environ, **env}, timeout=120).stdout
+    assert "dropped 'a'" in out, out
+    assert _as(n, env, "b", "select i from t", db="shared_old").stdout.strip() == "1"
+
+
+def _sql_in(n, db, sql):
+    subprocess.run(["podman", "exec", "-u", "postgres", n, "psql", "-XAtqd", db, "-c", sql], check=True,
+                   capture_output=True)
+
+
+@live
+def test_nightly_keeps_the_newest_seven_and_touches_nothing_else(server, tmp_path):
+    env, _ = server
+    _ok(env, "add", "a")
+    _ok(env, "add", "ab")
+    b = Path(env["POSTGRES_STATE"]) / "backups"
+    old = [b / f"a-202601{d:02}-033000.dump" for d in range(1, 10)]
+    kept = [b / "gone-20260101-033000.dump", b / "a-20260101-033000.dump.partial", b / "a-notes.dump",
+            b / "ab-20260101-033000.dump"]
+    outside = tmp_path / "elsewhere.dump"
+    for p in (*old, *kept, outside):
+        p.write_text("x")
+    (b / "a-20250101-033000.dump").symlink_to(outside)
+    _ok(env, "nightly")
+    assert sorted(p.name for p in old if p.exists()) == [p.name for p in old[3:]]      # 6 + tonight's
+    assert all(p.exists() for p in (*kept, outside)) and (b / "a-20250101-033000.dump").is_symlink()
+    subprocess.run(["sleep", "1.1"])
+    _ok(env, "nightly")                                               # again: one more goes
+    assert [p.name for p in old if p.exists()] == [p.name for p in old[4:]]
+
+
+@live
+def test_a_failed_nightly_backup_removes_nothing(server, tmp_path):
+    env, _ = server
+    _ok(env, "add", "a")
+    b = Path(env["POSTGRES_STATE"]) / "backups"
+    old = [b / f"a-202601{d:02}-033000.dump" for d in range(1, 10)]
+    for p in old:
+        p.write_text("x")
+    real = subprocess.run(["which", "podman"], text=True, capture_output=True).stdout.strip()
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "podman").write_text(f'#!/bin/sh\ncase "$*" in *pg_dump*) exit 1;; esac\nexec {real} "$@"\n')
+    (shim / "podman").chmod(0o755)
+    r = _db({**env, "PATH": f"{shim}:{os.environ['PATH']}"}, "nightly")
+    assert r.returncode == 1 and all(p.exists() for p in old)
+
+
+@live
 def test_restore_needs_the_owner(server):
     env, n = server
     _ok(env, "add", "a")
