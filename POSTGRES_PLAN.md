@@ -138,20 +138,27 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - Done 2026-12-01: `pytest tests` → 240 passed; live: nightly run twice with dated files, newest 7 kept, nothing
   else touched, nothing pruned after a failed backup. The systemd timer itself is first run in S-7.
 
-### [ ] S-7: Set up on this machine (changes running services: ask first)
+### [x] S-7: Set up on this machine (changes running services: ask first)
 - Pulls the image, creates volume, secret and state directory, starts the server. Other backends
   are not restarted; the dashboard is, to take S-5.
 - Undo: `stack down postgres`, remove the container, volume and secret, and `$ECO/postgres/`.
 - Check: `stack doctor`, `stack db add` of a test owner, a connection from another container on
   `ai-net`, then drop it. `stack off` leaves it up; `stack down backends` stops it cleanly.
 - Needs: S-6
+- Done 2026-12-01: set up and started; no published port; test owner used pgvector from another container on
+  `ai-net`; the backup service ran twice by hand; owner dropped, its login and database gone; the dashboard
+  was rebuilt and shows the card (smoke test: 0 console errors); no other container was recreated. **Not run
+  here:** `stack off` and `stack down backends` (they stop everyone's text; the user skipped it). Covered by
+  `test_off_leaves_postgres_and_down_stops_it` with a fake podman.
 
-### [ ] S-8: Docs
+### [x] S-8: Docs
 - Files: `CLAUDE.md`, `CHANGELOG.md` (a minor release), `docs/wiki/backends.md`,
   `docs/wiki/frontends.md` (how a frontend takes its client file), `docs/wiki/architecture.md`,
   `docs/wiki/troubleshooting.md`
 - Check: `docs/publish-wiki.sh --dry-run`; every command shown is run once.
 - Needs: S-5
+- Done 2026-12-01: commands run on the real database or on scratch names, including recovery after a lost
+  volume; `README.md` and `docs/wiki/README.md` too. The release number is for the release PR.
 
 ## Likely failures
 

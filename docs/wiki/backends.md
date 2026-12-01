@@ -40,6 +40,40 @@ builds the image if needed, runs the container detached on `ai-net` with
 - Notes: [`fortuna/CLAUDE.md`](../../fortuna/CLAUDE.md). How the apps use it: [Decision models](decision-models.md);
   results per app: [`fortuna/USE_CASES.md`](../../fortuna/USE_CASES.md).
 
+## Postgres (shared database, optional): [`postgres/`](../../postgres/)
+
+- PostgreSQL 18 + pgvector, pinned by digest, as `postgres:5432` on `ai-net` only: no host port and
+  no router. Nothing exists until it is set up:
+
+  ```bash
+  stack install postgres   # volume, superuser secret, state directory, daily backup timer
+  stack postgres           # start it now; from then on `stack up` does
+  ```
+
+- Each app gets an **owner**: a login with its own schema, in its own database or a shared one.
+  Passwords are only ever in `postgres/clients/OWNER.env`.
+
+  ```bash
+  stack db add my_app      # login, schema and database my_app (--in DATABASE to share one)
+  stack db list            # owners, databases, sizes
+  stack db rotate my_app   # new password, same file; restart the app
+  stack db drop my_app     # backs up, asks for the name, then deletes its data and login
+  ```
+
+- **Backups** go to `postgres/backups/`, daily at 03:30, the newest 7 of each database kept (ones
+  made by hand count). A database's old backups are deleted only after its new one succeeded. They
+  are on the same disk as the data: copy them elsewhere to survive losing it.
+- **Restoring** makes a new database and leaves the old one alone:
+
+  ```bash
+  stack db backup my_app                       # prints the file it made
+  stack db restore FILE --as my_app_restored
+  stack db use my_app my_app_restored          # then restart the app
+  ```
+
+- It never starts an empty database where there was data, and the image is never upgraded by itself.
+- Notes: [`postgres/CLAUDE.md`](../../postgres/CLAUDE.md).
+
 ## The router: [`router/`](../../router/)
 
 Stock nginx with a template. Upstreams are variables resolved per request, so a backend that is

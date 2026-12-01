@@ -287,6 +287,7 @@ fi
 if [ "$verb" = shell ]; then
   [ $# -le 1 ] || usage
   if [ $# = 1 ]; then name_ok database "$1"; fi
-  exec podman exec -it -u postgres "$C" psql -d "${1:-postgres}"
+  tty=(); if [ -t 0 ]; then tty=(-t); fi       # piped SQL must end with its input
+  exec podman exec -i "${tty[@]}" -u postgres "$C" psql -d "${1:-postgres}"
 fi
 "cmd_$verb" "$@"

@@ -121,3 +121,20 @@ Otherwise, and always in the dashboard, the stack uses a read-only token you giv
 From inside a frontend's container (on `ai-net`): `http://koboldcpp:5001`,
 `http://comfyui:8188`, `http://fortuna:8009`. These names belong to the router, so they keep
 working when text moves to another machine.
+
+### The shared database
+
+`postgres:5432`, where it is set up ([Backends](backends.md)). Whoever installs the frontend runs
+`stack db add my_app` once; your start script passes the file it wrote to the container:
+
+```bash
+podman run … --env-file "$ECO/postgres/clients/my_app.env" …
+```
+
+It sets `DATABASE_URL`, the usual `PG*` variables (`PGHOST`, `PGPASSWORD`, …) and `PGSCHEMA`, so most
+libraries need no configuration. `$ECO` here is the folder your repo is in.
+
+- The database is optional: check that the file exists, and say to run `stack db add my_app` when it doesn't.
+- Retry the first connection. The stack starts it before the frontends, but it may still be recovering.
+- Reconnect when a connection drops, and do your own migrations, inside your schema.
+- `stack frontend remove` leaves the data in the database; `stack db drop my_app` removes it.

@@ -144,6 +144,14 @@ def test_backup_and_restore(server, tmp_path):
 
 
 @live
+def test_shell_takes_piped_sql(server):
+    env, _ = server
+    r = subprocess.run([str(DB), "shell"], input="select 41 + 1 as n", text=True, capture_output=True,
+                       env={**os.environ, **env}, timeout=30)
+    assert r.returncode == 0 and "42" in r.stdout
+
+
+@live
 def test_use_switches_to_a_restored_database(server):
     env, n = server
     for a in (("a", "--in", "shared"), ("b", "--in", "shared"), ("c",)):
