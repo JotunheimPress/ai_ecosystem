@@ -16,6 +16,9 @@ releases*).
 
 ## Unreleased
 
+- Fix: **Release VRAM** for ComfyUI says what happened: how much was freed, or that ComfyUI is
+  busy and the release is queued until its current job finishes. It used to report success either
+  way.
 - Feature: the file list of a model picked under **Find on Civitai** or **Find on HuggingFace**
   (Image and audio) has a filter box, to find one file in a long LoRA list.
 - Feature: a **Credentials** screen in the dashboard (Frontends workspace) lists the saved

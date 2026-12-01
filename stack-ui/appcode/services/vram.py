@@ -153,12 +153,79 @@ def comfy_up() -> bool:
         return False
 
 
-def free_vram() -> dict:
-    """Ask ComfyUI to unload models and release VRAM.
+# ComfyUI's process keeps some memory of its own; under this there is nothing to release.
+RELEASE_FLOOR = 256 * 1024 * 1024
+RELEASE_WAIT = 8.0                                             # seconds to watch it land
+RELEASE_POLL = 0.5
+
+
+def _comfy_json(path: str) -> dict | None:
+    """A ComfyUI GET, or None when it doesn't answer in time or answers something else."""
+    req = urllib.request.Request(f"{COMFY}{path}", headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=3) as r:
+            data = json.load(r)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _comfy_queue() -> tuple[int, int] | None:
+    """(running, pending) jobs, or None when unknown."""
+    q = _comfy_json("/queue")
+    if q is None:
+        return None
+    return len(q.get("queue_running") or []), len(q.get("queue_pending") or [])
+
+
+def _comfy_held() -> int | None:
+    """What ComfyUI's own allocator holds on the GPU, or None when unknown. Not the card's
+    total: other backends load and unload while this is watched."""
+    devices = (_comfy_json("/system_stats") or {}).get("devices") or []
+    held = [d["torch_vram_total"] for d in devices
+            if d.get("type") != "cpu" and isinstance(d.get("torch_vram_total"), (int, float))]
+    return int(sum(held)) if held else None
+
+
+def _gb(n: int) -> str:
+    return f"{n / 1024 ** 3:.1f} GB"
+
+
+def release_message(running: int, pending: int, before: int | None,
+                    after: int | None) -> dict:
+    """{state, message, kind} for what a release did. `running`/`pending` are ComfyUI's jobs,
+    `before`/`after` the bytes it held (None = unknown)."""
+    if running or pending:
+        text = "ComfyUI is busy. The release is queued until the current job finishes."
+        if pending:
+            jobs = "The next job" if pending == 1 else f"The next {pending} jobs"
+            text += f" {jobs} in its queue will load models again after that."
+        return {"state": "queued", "message": text, "kind": "info"}
+    if before is None or after is None:
+        return {"state": "unknown", "kind": "info",
+                "message": "ComfyUI accepted the release, but how much it freed can't be read."}
+    if before < RELEASE_FLOOR:
+        return {"state": "empty", "kind": "info",
+                "message": "ComfyUI had no models to release."}
+    if before - after < RELEASE_FLOOR:
+        return {"state": "unchanged", "kind": "info",
+                "message": f"ComfyUI accepted the release but still holds {_gb(after)}."}
+    text = f"ComfyUI released {_gb(before - after)}"
+    text += f" and still holds {_gb(after)}." if after >= RELEASE_FLOOR else "."
+    return {"state": "freed", "message": text, "kind": "success"}
+
+
+def free_vram() -> tuple[dict, dict]:
+    """Ask ComfyUI to unload models and release VRAM: (GPU stats, release_message()).
 
     This is the documented fix for "KoboldCPP won't start": no restart needed, and it is
     much less disruptive than bouncing the container mid-session.
+
+    `/free` only sets a flag, which ComfyUI acts on between jobs, so a 200 doesn't mean
+    anything was freed: with a job running, nothing is until it ends. So the queue is read
+    first, and an idle ComfyUI is watched until what it holds falls.
     """
+    queue, before = _comfy_queue(), _comfy_held()
     body = json.dumps({"unload_models": True, "free_memory": True}).encode()
     req = urllib.request.Request(f"{COMFY}/free", data=body, method="POST",
                                  headers={"Content-Type": "application/json",
@@ -168,8 +235,24 @@ def free_vram() -> dict:
             r.read()
     except (urllib.error.URLError, OSError) as e:
         raise RuntimeError(f"could not reach ComfyUI: {e}")
-    time.sleep(1.0)                                            # let the free actually land
-    return stats()
+
+    after = before
+    if not any(queue or (0, 0)) and before is not None and before >= RELEASE_FLOOR:
+        deadline = time.monotonic() + RELEASE_WAIT
+        while time.monotonic() < deadline:
+            time.sleep(RELEASE_POLL)
+            now = _comfy_held()
+            settled = now is not None and after is not None and now >= after
+            fallen = now is not None and before - now >= RELEASE_FLOOR
+            if fallen and settled:                             # and no longer falling
+                break
+            after = now
+            if fallen:
+                continue                       # released; a job starting now doesn't undo that
+            queue = _comfy_queue()
+            if any(queue or (0, 0)):                           # a job started meanwhile
+                break
+    return stats(), release_message(*(queue or (0, 0)), before, after)
 
 
 # --- planning ----------------------------------------------------------------

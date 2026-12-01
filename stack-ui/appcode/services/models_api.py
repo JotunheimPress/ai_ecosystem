@@ -161,7 +161,8 @@ class ModelsApi:
         from services import vram
 
         try:
-            return {"ok": True, "vram": vram.free_vram(), "comfy_up": True}
+            stats, release = vram.free_vram()
+            return {"ok": True, "vram": stats, "comfy_up": True, "release": release}
         except RuntimeError as exc:
             return _err(exc)
 

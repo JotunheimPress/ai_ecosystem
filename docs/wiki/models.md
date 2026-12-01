@@ -39,7 +39,8 @@ and you choose which one each backend boots.
   ([Frontends](frontends.md)).
 - ComfyUI loads models per job and keeps them, so it can hold GPU memory after a render.
   **Release VRAM** on its card (or **Release ComfyUI VRAM** in the VRAM planner) gives it back
-  without a restart.
+  without a restart. ComfyUI only does this between jobs: while one runs, the dashboard says the
+  release is queued, and jobs waiting behind it load their models again.
 
 ## Decisions: Fortuna
 
