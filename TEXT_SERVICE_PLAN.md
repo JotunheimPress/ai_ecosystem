@@ -1,6 +1,6 @@
 # Oracle: the stack's own text service
 
-Status: approved 2026-12-03
+Status: approved 2026-12-03 (S-1 revised to test with npc_maker)
 
 AI Ecosystem gains **Oracle**, a text service of its own between the apps and whatever generates
 the text. Phase A lets a machine without the VRAM for a local model get its text from OpenRouter
@@ -115,32 +115,84 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
   its container). Costs one more hop for local text; S-8 measures it. If wrong: S-8's rollback.
   (Claude)
 
+- **D-15: S-1 tests with npc_maker, using its own code.** A probe script calls npc_maker's real
+  functions (`creator.ask`, `creator.answer`, `creator.decide`, `creator.digest` +
+  `fill_from_sources`, `card_convert.convert`, `console.reply`) with the same fixed inputs against
+  two targets, so the prompts, samplers and answer parsers are exactly the app's. npc_maker uses
+  only `/v1/chat/completions`, so the raw-prompt path Whimsy and narrative_engine need is checked
+  with one separate request. (user: npc_maker; Claude: how)
+- **D-16: The probe emulates Oracle in the client, without Oracle.** A subclass of npc_maker's
+  `KoboldClient` aimed at `https://openrouter.ai/api` adds the key, sets `model`, renames samplers
+  and adds `provider` exactly as D-11 says. S-1 then tests the mapping S-2 will build, before
+  building it. (Claude)
+- **D-17: The probe lives in npc_maker, as `scripts/model_probe.py`, and its outputs stay
+  private.** It imports npc_maker's code, and that repo is private; its report and raw answers go
+  to `npc_maker/data/probe/<date>/` (git-ignored). Only counts and timings go into this public
+  plan, never prompts or answers. It is kept for re-running at S-5 and S-8. (Claude)
+- **D-18: The probe's inputs are written for it**: an original NPC brief, a ~6,000-character
+  lore document (one digest chunk), a non-standard character file in the shape
+  `tests/test_card_convert.py` uses, and three chat turns. Nothing from `npc_maker/data`. One
+  of the NPCs is a ruthless villain, so a refusal or a softened answer from a hosted model
+  shows up; the local model is an uncensored fine-tune. (Claude)
+- **D-19: The key is read from `~/.config/ai-ecosystem/openrouter.key`** (mode 600, outside
+  every repo; the probe refuses a file others can read). Not `$ECO/oracle/`, which would mark
+  Oracle installed (D-10). S-5's `stack oracle key` can read the same file. (Claude)
+- **D-20: The probe stops before sending if the estimated cost passes $0.50**, from the token
+  counts of its prompts and OpenRouter's listed prices for the model (`--max-usd`). Expected:
+  a few cents. (Claude)
+
 ## Open questions
 
-- **Q-1 (user):** do you have an OpenRouter account and API key to use for S-1 and S-5, and a
-  credit limit set on that key? S-1 and S-5 wait for it; S-2 to S-4 don't (they use a fake).
+- **Q-1 (user):** do you have an OpenRouter account and API key to use for S-1 and S-5, saved at
+  `~/.config/ai-ecosystem/openrouter.key` (D-19), with a credit limit set on that key? S-1 and S-5 wait for it; S-2 to S-4 don't (they use a fake).
 - **Q-2 (user, after S-1):** which OpenRouter model id becomes the default
-  `ORACLE_OPENROUTER_MODEL`. S-3's `stack install oracle` waits for it.
+  `ORACLE_OPENROUTER_MODEL`, and whether to go on if it misses any of S-1's checks. S-3's
+  `stack install oracle` waits for it.
 
 ## Steps
 
 ### Phase A: OpenRouter for machines without the VRAM
 
-### [ ] S-1: Know what OpenRouter's Cydonia can do (costs a few cents: ask first)
-- Files: results recorded under "Decided while building" in this plan; no code.
-- Check, with the user's key, and record each answer:
-  1. `GET https://openrouter.ai/api/v1/models` → which Cydonia ids are listed, and their
-     `context_length`.
-  2. `GET /api/v1/models/<id>/endpoints` → per provider: `supported_parameters` (is
-     `repetition_penalty`, `min_p`, `top_k`, `seed` there?) and whether any provider remains
-     with `data_collection: deny`.
-  3. One real Whimsy story turn, captured from the running app's prompt, sent both as raw
-     `/completions` and as `/chat/completions`, at the app's samplers. Compare with the local
-     model's reply to the same prompt: does chat continue the story or answer in role (Whimsy
-     #94's failure)? Does raw-prompt completion work at all for that provider?
-  4. More than 4 `stop` strings: accepted, or an error?
-- Outcome: the user picks the model (Q-2). If no provider does raw `/completions`, D-11's mapping
-  for `/api/v1/generate` must change: stop and revise the plan.
+### [ ] S-1: Know what OpenRouter's Cydonia can do, measured on npc_maker (costs a few cents: ask first)
+- Files: `npc_maker/scripts/model_probe.py` (its own small PR in JotunheimPress/npc_maker);
+  outputs in `npc_maker/data/probe/<date>/report.md` and `answers.jsonl`; counts and timings
+  under "Decided while building" here.
+- Interfaces: `.venv/bin/python scripts/model_probe.py --model <openrouter id> [--runs 3]
+  [--max-usd 0.50] [--only preflight]`, run from `npc_maker/`. Targets: **local** =
+  `http://localhost:5001` (whatever it serves; the report names it, today
+  `cydonia-24b-v4.3-absolute-heresy-q4_k_m`) and **openrouter** (D-16). Uses the in-memory cast
+  store npc_maker's tests use, and a throwaway `PANTHEON_DATA_DIR`, so no project or NPC is made.
+- Preflight (free, no generation): `GET /api/v1/models` → the Cydonia ids, `context_length` and
+  prices; `GET /api/v1/models/<id>/endpoints` → providers and their `supported_parameters`
+  (`repetition_penalty`, `min_p`, `top_k`, `seed`, `stop`). Then three tiny requests (8 tokens
+  each): one with `provider: {"data_collection": "deny"}` (is any provider left?), one raw
+  `/completions` with a Mistral `[INST]` prompt (works at all?), one with 6 `stop` strings
+  (accepted?).
+- Cases, each run `--runs` times on both targets, at npc_maker's own samplers:
+
+  | Case | npc_maker call | Measured |
+  |---|---|---|
+  | Interview question, 3 aspects | `creator.ask` | JSON parsed (`parse_json`), options given |
+  | An answer turned into draft fields | `creator.answer` | JSON parsed, fields set |
+  | "You decide", 4 aspects | `creator.decide` | fields filled of 4 |
+  | Read a document | `creator.digest` + `fill_from_sources` | JSON parsed; fields kept after `grounded` |
+  | Convert a character file | `card_convert.convert` | a card, and on which of its 2 tries |
+  | Talk to the NPC, 3 turns | `console.reply` (streamed) | stays in role, first-token time |
+
+  Every call also records: truncated (used all its tokens), HTTP errors with their message, total
+  time, prompt and answer tokens, and the cost from OpenRouter's `usage`.
+- Report: per case, both targets side by side (counts, medians), then every answer pair in full
+  for reading. The user reads the chat and villain answers and judges the voice.
+- Check, for the openrouter target to pass (the user may accept less, and says so in Q-2):
+  1. At least one provider serves the model with `data_collection: deny`.
+  2. JSON cases parse at least as often as local, less one (e.g. local 27/27 → at least 26/27).
+  3. Card conversion gives a card in every run, within its 2 tries.
+  4. Document reading keeps at least 80% as many grounded fields as local.
+  5. No refusal or softened villain in any run; the user judges the chat voice acceptable.
+  6. Median first streamed token within 5 s.
+  7. Raw `/completions` works (for Whimsy and narrative_engine). If it doesn't, D-11's mapping for
+     `/api/v1/generate` must change: stop and revise the plan.
+- Undo: nothing to undo; `data/probe/` can be deleted. The local runs use the GPU while they run.
 - Needs: Q-1.
 - Ticket: JotunheimPress/ai_ecosystem#36
 
@@ -198,10 +250,13 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
 - Ticket: JotunheimPress/ai_ecosystem#39
 
 ### [ ] S-5: Live on this machine (changes running services and costs money: ask first)
-- Does: `stack install oracle`, `stack oracle key`, `stack route openrouter`; one Whimsy turn
-  streamed; a summary fold (`generate_answer`, chat endpoint); stop a reply mid-stream; restart
-  `oracle-local` while idle; then `stack route local`.
-- Check: each works in Whimsy; the abort shows in OpenRouter's activity log as a cut-off request;
+- Does: `stack install oracle`, `stack oracle key`, `stack route openrouter`; then, in the running
+  npc_maker, make an NPC from a brief (fast) and talk to it in the console, and run
+  `scripts/model_probe.py` again with `--target router` (through Oracle, not the probe's own
+  emulation); one Whimsy turn streamed, for the raw `/api/extra/generate/stream` path; stop a
+  reply mid-stream; restart `oracle-local` while idle; then `stack route local`.
+- Check: each works in npc_maker and Whimsy; the probe's counts through Oracle match S-1's for
+  the openrouter target, within one per case; the abort shows in OpenRouter's activity log as a cut-off request;
   after `stack route local`, `curl localhost:5001/api/v1/model` names the local GGUF again.
 - Undo: `stack route local`; `podman rm -f oracle-local`; `podman secret rm oracle-openrouter-key`;
   remove `$ECO/oracle/`.
