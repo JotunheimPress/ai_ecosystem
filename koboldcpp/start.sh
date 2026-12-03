@@ -229,9 +229,14 @@ case "${HOST_GPU}" in amd) BACKEND_ARGS+=(--quantkv "${KOBOLDCPP_QUANTKV:-1}") ;
 # whole conversation: measured 2026-11-04, ~12 s to first token instead of ~2 s on a
 # 4K-token chat. A 5K-token prompt's snapshot is ~0.4 GB with q8 KV. Needs fast-forward,
 # which is on by default. KOBOLDCPP_SMARTCACHE=0 turns it off; a number sets the limit.
+# On AMD the default is 10 slots instead of KoboldCPP's 5: a role-play app that alternates a narrator
+# prompt with a character's, plus ~4 small side calls a turn, pushed both ~10K-token snapshots out with 5,
+# so each turn re-read its whole prompt (~33 s at ~290 tokens/s, measured 2026-12-03). A 10K-token snapshot
+# is ~0.85 GB with q8 KV; the AMD box's memory is unified and large.
+case "${HOST_GPU}" in amd) SMARTCACHE_DEFAULT=10 ;; *) SMARTCACHE_DEFAULT= ;; esac
 case "${KOBOLDCPP_SMARTCACHE:-on}" in
     0|off|no) ;;
-    on|'') BACKEND_ARGS+=(--smartcache) ;;
+    on|'') BACKEND_ARGS+=(--smartcache ${SMARTCACHE_DEFAULT:+"${SMARTCACHE_DEFAULT}"}) ;;
     *[!0-9]*) echo "KOBOLDCPP_SMARTCACHE must be 0, on, or a number, got '${KOBOLDCPP_SMARTCACHE}'" >&2; exit 1 ;;
     *) BACKEND_ARGS+=(--smartcache "${KOBOLDCPP_SMARTCACHE}") ;;
 esac
