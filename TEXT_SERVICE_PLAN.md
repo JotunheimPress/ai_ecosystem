@@ -142,6 +142,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
 - Outcome: the user picks the model (Q-2). If no provider does raw `/completions`, D-11's mapping
   for `/api/v1/generate` must change: stop and revise the plan.
 - Needs: Q-1.
+- Ticket: JotunheimPress/ai_ecosystem#36
 
 ### [ ] S-2: `oracle/server.py` answers KoboldCPP's API from OpenRouter
 - Files: `oracle/server.py`, `oracle/CLAUDE.md`, `oracle/tests/test_server.py`,
@@ -160,6 +161,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
   the fake's connection within 1 s; a 401, a 402, a 429 and a timeout each become a 502 with the
   reason; a missing key file makes `/health` 503.
 - Needs: nothing (S-1 may change D-11 first).
+- Ticket: JotunheimPress/ai_ecosystem#37
 
 ### [ ] S-3: `stack` installs, starts and routes to Oracle
 - Files: `oracle/start.sh` (with `--check`, like `router/start.sh`), `stack`, `router/CLAUDE.md`.
@@ -179,6 +181,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
   `stack up` doesn't start `koboldcpp-local` while routed to OpenRouter; bash `-n` and the
   existing `stack-ui/tests` pass.
 - Needs: S-2, Q-2 (for the default model id; the fake works without it).
+- Ticket: JotunheimPress/ai_ecosystem#38
 
 ### [ ] S-4: The dashboard can route text to OpenRouter
 - Files: `stack-ui/appcode/services/stackctl.py`, `stack-ui/appcode/ui/dashboard.py`,
@@ -192,6 +195,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
   verb and for a status whose `where` is `openrouter`; screenshot of the router card in both
   routes.
 - Needs: S-3.
+- Ticket: JotunheimPress/ai_ecosystem#39
 
 ### [ ] S-5: Live on this machine (changes running services and costs money: ask first)
 - Does: `stack install oracle`, `stack oracle key`, `stack route openrouter`; one Whimsy turn
@@ -202,6 +206,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
 - Undo: `stack route local`; `podman rm -f oracle-local`; `podman secret rm oracle-openrouter-key`;
   remove `$ECO/oracle/`.
 - Needs: S-3, S-4, Q-1.
+- Ticket: JotunheimPress/ai_ecosystem#40
 
 ### [ ] S-6: Docs and release for Phase A
 - Files: `docs/wiki/text-routing.md` (a section "Text from OpenRouter": setup, privacy, cost,
@@ -210,6 +215,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
 - Check: every command the pages show was run in S-5; `docs/publish-wiki.sh --dry-run` lists the
   changed pages.
 - Needs: S-5.
+- Ticket: JotunheimPress/ai_ecosystem#41
 
 ### Phase B: Oracle's own API, and all text through it
 
@@ -225,6 +231,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
   `openrouter`; a dropped sampler shows in `X-Oracle-Dropped`; passthrough of
   `/api/extra/generate/stream` is byte-identical to the fake's output.
 - Needs: S-2.
+- Ticket: JotunheimPress/ai_ecosystem#42
 
 ### [ ] S-8: All text goes through Oracle (changes running services: ask first)
 - Files: `router/router.conf.template` (text upstream fixed at `oracle-local:5001`, alias
@@ -239,6 +246,7 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
 - Undo: revert the commit; `stack router` recreates nginx from the old template;
   `stack route local` writes the old `route.conf`.
 - Needs: S-7, S-5.
+- Ticket: JotunheimPress/ai_ecosystem#43
 
 ### [ ] S-9: Apps are told how to move
 - Files: `docs/wiki/text-api.md` (Oracle's API, the capabilities, a before/after for each
@@ -249,12 +257,14 @@ Moving each app onto that API is its own plan in that app's repo (S-9).
 - Check: the page's examples run against `oracle:5001` from a container on ai-net; the issues
   exist and link the page.
 - Needs: S-8.
+- Ticket: JotunheimPress/ai_ecosystem#44
 
 ### [ ] S-10: Docs and release for Phase B
 - Files: `docs/wiki/text-routing.md`, `architecture.md`, `README.md`, `CLAUDE.md`,
   `CHANGELOG.md`, `VERSION`.
 - Check: as S-6.
 - Needs: S-8, S-9.
+- Ticket: JotunheimPress/ai_ecosystem#45
 
 ## Likely failures
 
