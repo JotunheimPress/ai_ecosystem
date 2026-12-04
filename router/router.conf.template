@@ -52,6 +52,12 @@ server {
         default_type application/json;
         return 200 '{"text":{"address":"koboldcpp:5001","upstream":"$kobold_up"},"image-sound":{"address":"comfyui:8188","upstream":"comfyui-local:8188"},"decision":{"address":"fortuna:8009","upstream":"fortuna-local:8009"}}\n';
     }
+    # Oracle's health, read through the router like every other backend's (TEXT_SERVICE_PLAN.md
+    # D-16). Oracle publishes no host port. While it isn't running this is a quick 502.
+    location = /__router/oracle/health {
+        set $oracle_up oracle-local:5001;
+        proxy_pass http://$oracle_up/health;
+    }
     location / { proxy_pass http://$kobold_up; }
 }
 

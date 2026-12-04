@@ -196,7 +196,7 @@ is its own plan in that app's repo (S-5).
   the live KoboldCPP: capabilities, tokencount, grammar on chat, the page byte-identical, a
   repeated stream byte-identical to direct.
 
-### [ ] S-2: `stack` installs, starts and reports Oracle (the router doesn't use it yet)
+### [x] S-2: `stack` installs, starts and reports Oracle (the router doesn't use it yet)
 - Files: `oracle/start.sh` (with `--check`, like `router/start.sh`), `stack`,
   `router/router.conf.template` (the `/__router/oracle/health` location only), `router/CLAUDE.md`.
 - Interfaces: `stack install oracle` (also in `install all`): pulls the pinned image, creates
@@ -210,6 +210,15 @@ is its own plan in that app's repo (S-5).
   KoboldCPP (`/__router/route`); bash `-n` and the existing `stack-ui/tests` pass.
 - Needs: S-1.
 - Ticket: JotunheimPress/ai_ecosystem#48
+- Done 2026-12-04, on scratch names and a scratch network (the live router stays as it is until
+  S-4): `oracle/start.sh` refuses to start unset, `--setup` refuses a bad URL and doesn't
+  overwrite, `--check` follows `server.py`, no host port, a renamed `oracle.env` is reloaded;
+  a scratch nginx on the new template serves `/__router/oracle/health` and gives a 502 in 1.8 s
+  with Oracle stopped; `stack status --json` (scratch `AI_ECOSYSTEM`) lists router, oracle,
+  koboldcpp… in that order with the new labels and caps, and leaves Oracle out with no
+  `$ECO/oracle/`; `stack install oracle` twice writes `oracle.env` once; text still goes direct;
+  `bash -n stack` ok; `stack-ui` tests 240 passed, 12 skipped; `oracle/tests` 15 passed. Not run:
+  `stack up` here, which would recreate the live router (S-4).
 
 ### [ ] S-3: The dashboard shows Oracle
 - Files: `stack-ui/appcode/ui/dashboard.py`, `stack-ui/tests/test_status.py`.
@@ -423,4 +432,16 @@ is its own plan in that app's repo (S-5).
 - **Observed (S-1):** KoboldCPP's first reply to a new prompt can differ from its repeats even at
   temperature 0 with a seed, direct as well as through Oracle; repeats are byte-identical either
   way. Comparisons must use repeats.
+- **D-26 (S-2): `stack route` keeps `oracle.env` in step with the route from S-2 on**, and
+  reloads a running Oracle, though text goes through Oracle only from S-4. Then S-3's card
+  shows the right engine, and S-4 only has to point `route.conf` at Oracle. (Claude)
+- **D-27 (S-2): the image is `python:3.12-alpine` 3.12.16, pinned by digest
+  `sha256:a61cbd76…3618b20`** (pulled 2026-12-04, amd64). (Claude)
+- **D-28 (S-2): Oracle handles SIGTERM itself.** As a container's first process Python has no
+  default handler, so `podman stop` waited its full 10 s and killed it. (Claude)
+- **Observed (S-2):** `stack <app>` acts on the real container names even with a scratch
+  `AI_ECOSYSTEM`. During S-2's checks `stack oracle` started a real `oracle-local` on ai-net
+  for about a minute; nothing routed to it, and it was removed. Recorded in `oracle/CLAUDE.md`.
+- **To know before merging:** the router template changed (one location), so the first
+  `stack up` after this merges recreates the router: text is unreachable for a moment.
 

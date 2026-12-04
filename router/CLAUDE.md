@@ -8,6 +8,7 @@ need to know which copy serves them. Text can also move to the AMD Halo box (`..
 | Capability | Name on ai-net (alias) | Host port | Forwards to |
 |---|---|---|---|
 | Text | `koboldcpp:5001` | `5001` (BIND) | `$kobold_up` from `route.conf`: `koboldcpp-local:5001` or the Halo box |
+| Oracle's health | (on the text listener) | `5001`: `/__router/oracle/health` | `oracle-local:5001/health` (`../oracle/CLAUDE.md`); the text itself doesn't go through Oracle yet (`../TEXT_SERVICE_PLAN.md` S-4) |
 | Image and sound | `comfyui:8188` | `HOST_COMFY_PORT` (8188, or 8189 in host.env) | `comfyui-local:8188` |
 | Decision | `fortuna:8009` | `127.0.0.1:8009` | `fortuna-local:8009` |
 

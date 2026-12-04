@@ -28,6 +28,7 @@ import http.client
 import json
 import os
 import re
+import signal
 import sys
 import threading
 import time
@@ -374,6 +375,9 @@ def main() -> None:
     oracle = Oracle()
     port = int(os.environ.get("ORACLE_PORT", "5001"))
     server = make_server(oracle, port=port)
+    # As a container's first process Python gets no default SIGTERM handler, so `podman stop`
+    # (stack down) would wait out its timeout and kill it.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     log(f"Oracle {VERSION} listening on :{port}")
     server.serve_forever()
 

@@ -20,6 +20,7 @@ Engines: `koboldcpp` (this machine's `koboldcpp-local`, or the Halo box). OpenRo
 | File | What |
 |---|---|
 | `server.py` | The whole service. Standard library only: it runs on a stock python image with this file mounted read-only (no image of our own). `KoboldEngine` is the engine; `Oracle` holds the settings and swaps engine and settings together on reload. |
+| `start.sh` | Runs container `oracle-local` on ai-net from a stock python image pinned by digest, `server.py` and `$ECO/oracle/` mounted read-only, no host port. `--check` compares its config label (run flags + `server.py`); `--setup` writes `oracle.env` once. `stack install oracle` (also in `install all`) pulls the image and runs `--setup`; `stack oracle` / `stack up` start it, right after the router. |
 | `tests/test_server.py`, `tests/fake_kobold.py` | Unit tests against a fake KoboldCPP (`python3 -m unittest discover -s oracle/tests`). |
 | `$ECO/oracle/oracle.env` | **State, never committed.** `ORACLE_ROUTE` (`local`/`halo`), `ORACLE_KOBOLD_URL`. Written only by `stack`; parsed, never sourced. |
 
@@ -47,5 +48,16 @@ curl localhost:5091/oracle/v1/capabilities
 - **`/oracle/v1/reload` is accepted only from 127.0.0.1**, i.e. from inside Oracle's own
   container (`podman exec`). The router reaches Oracle from its ai-net address and is refused.
 - **Bad settings on reload leave the old ones running** and answer 400.
+- **`stack route` rewrites `oracle.env` and reloads a running Oracle**, so its settings follow the
+  route even before text goes through it. `$ECO/oracle/` is mounted as a directory because
+  `stack` replaces the file by rename, which a file mount would never see.
+- **Its health goes through the router** (`/__router/oracle/health`), like every backend's. A
+  router from before that location answers 404 there, so Oracle reads down until `stack up`
+  recreates the stale router (it does that first).
+- **SIGTERM is handled in `main`**: as a container's first process Python has no default
+  handler, and `podman stop` waited out its 10 s before killing it.
+- **`stack <app>` acts on the real containers whatever `AI_ECOSYSTEM` says**: that variable moves
+  the state folders, not the container names. Test start-up with `oracle/start.sh` and the
+  `ORACLE_STATE`, `ORACLE_CONTAINER`, `ORACLE_NET` overrides on a scratch network.
 - **Not Oracle:** KoboldCPP's first reply to a new prompt can differ from its repeats, even at
   temperature 0 with a seed (seen 2026-12-04, direct too). Compare repeats, not first runs.
