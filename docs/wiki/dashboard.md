@@ -19,6 +19,8 @@ LAN.
 - **Console** (bottom): opens when an action runs and streams its output. Only one action runs at
   a time; while it does, every button that could start another is disabled.
 
+![The Overview screen: Hermes with where each capability is served, the Oracle, KoboldCPP, Morpheus, Fortuna and Mimir cards with what each has loaded, and the GPU](images/overview.png)
+
 ## Workspaces and screens
 
 **Infrastructure** (the landing page)
@@ -34,6 +36,10 @@ LAN.
 | Doctor | `stack doctor`'s report |
 | About | The release you're on, whether a newer one is out, how to update, and links to this wiki, the source, releases, the changelog and issues |
 
+![The VRAM planner: the GPU's memory now, and how many layers of a GGUF fit next to a checkpoint and Fortuna](images/vram-planner.png)
+
+![About: the release you're on, how to update, and links to the wiki, source, releases, changelog and issues](images/about.png)
+
 **Frontends:** the installed apps with Start/Stop/Logs, links (HTTPS where the app offers it), and
 any `frontend.json` problems. Each card says **Official** (installed from the official list) or
 **Custom** (one you cloned yourself, or a fork), and has **Update** and **Remove** buttons. Below
@@ -44,6 +50,8 @@ stack machine's address or local name (`http://192.168.1.x:7863`, `http://halo:7
 `halo.local`). It runs code nobody reviewed, so a request from outside the network, or from
 another website, is refused. Every one of these asks first, and its output streams in the console, like any other
 action. See [Frontends](frontends.md).
+
+![The Frontends workspace: installed apps with Start, Stop, Logs, Update and Remove, the official frontends still available, and install from a git URL](images/frontends.png)
 
 **Credentials** (in the Frontends workspace): the read-only tokens the stack uses for private
 repos, one card per host or owner (`github.com/OWNER`). The token itself is never shown: you see

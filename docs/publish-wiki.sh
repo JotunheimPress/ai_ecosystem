@@ -18,6 +18,7 @@
 #     on GitHub, on master.
 #   * _Sidebar.md lists the pages, from the tables on the home page; _Footer.md names the
 #     release and commit the pages were built from.
+#   * docs/wiki/images/ is copied as it is, so a page's ![…](images/x.png) works in both places.
 #
 # Publishes what is committed: refuses if docs/wiki/ has uncommitted changes.
 set -euo pipefail
@@ -27,7 +28,7 @@ case "${1:-}" in
   --dry-run|-n) DRY=1 ;;
   --out) OUT="${2:?--out needs a directory}"; mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)" ;;
   "") ;;
-  -h|--help) sed -n 2,23p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n 2,24p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "unknown option: $1 (try --help)" >&2; exit 1 ;;
 esac
 
@@ -113,6 +114,7 @@ side += ["", "---", "", f"[Changelog]({blob}CHANGELOG.md) · [Repo](https://gith
     "changes made here are overwritten by the next publish.\n")
 print(f"built {len(pages)} pages: " + ", ".join(sorted(names.values())))
 PY
+[[ -d docs/wiki/images ]] && cp -r docs/wiki/images "$PAGES/images"
 
 [[ -n "$OUT" ]] && { echo "pages in $OUT"; exit 0; }
 cd "$PAGES"

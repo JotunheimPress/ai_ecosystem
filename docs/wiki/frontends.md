@@ -15,6 +15,8 @@ stack logs <repo>
 Frontends run side by side on their own ports, so several can be up at once. The backends'
 ports (5001, 8188, 8009) and the dashboard's (7863) are taken; pick something else for yours.
 
+![The dashboard's Frontends workspace, with every installed app and its status](images/frontends.png)
+
 ## Installing and removing
 
 **Official frontends** are listed in the stack itself (`frontends.json`, updated with each

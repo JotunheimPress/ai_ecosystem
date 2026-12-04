@@ -17,7 +17,7 @@ the one you have.
 guide (install, running, the dashboard, models, frontends, troubleshooting) and a developer guide.
 Its source is [`docs/wiki/`](docs/wiki/README.md), published with `docs/publish-wiki.sh`.
 
-![Pantheon AI Ecosystem: the router, the text, image and decision backends with what each has loaded, and the GPU](stack-ui/docs/dashboard.png)
+![Pantheon AI Ecosystem's dashboard: Hermes, the router, with where each capability is served; Oracle, KoboldCPP, Morpheus, Fortuna and Mimir with what each has loaded; and the GPU](docs/wiki/images/overview.png)
 
 ## What's in it
 

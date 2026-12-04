@@ -20,6 +20,8 @@ releases*).
 
 - The product is now **Pantheon AI Ecosystem**: the dashboard, `stack version`, the README and the
   wiki say so. The repo, the `stack` command and every name you type are unchanged.
+- New screenshots of the dashboard in the README and the wiki (Overview, Frontends, VRAM planner,
+  About), kept in `docs/wiki/images/`; `docs/publish-wiki.sh` copies them to the wiki.
 
 ## 1.7.0 — 2026-12-04
 
