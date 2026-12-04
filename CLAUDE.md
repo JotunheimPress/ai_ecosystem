@@ -1,12 +1,14 @@
-# AI Ecosystem (repo: ai_ecosystem, cloned as ai-stack) — unified AI backend + frontend launcher
+# Pantheon AI Ecosystem (repo: ai_ecosystem, cloned as ai-stack) — unified AI backend + frontend launcher
 
-**Branding.** The product is **AI Ecosystem**: the README title, the wiki, the dashboard (its
+**Branding.** The product is **Pantheon AI Ecosystem** (since 2026-12-04; releases up to 1.7.0
+say "AI Ecosystem"): the README title, the wiki, the dashboard (its
 browser tab and toolbar), `stack version` and the changelog all say that. What an operator
 *types* stays as it is: the checkout folder `ai-stack/`, the command `stack`, the `stackui`
 service key, the `localhost/stackui` image, the `stack-ui/` directory. The GitHub repo is
 `JotunheimPress/ai_ecosystem` (named `ai-stack` until it went public, 2026-11); nothing may depend
 on the checkout's folder name (`stackctl.CHECKOUT`, `STACK_CHECKOUT` from `run-podman.sh`). Backends carry brands the same way (the `LABEL` table in `stack`): the router is **Hermes**,
-ComfyUI **Morpheus**, the database **Mimir**, decisions **Fortuna**. Rename labels, never identifiers (same
+ComfyUI **Morpheus**, the database **Mimir**, decisions **Fortuna**. Whimsy, npc_maker and narrative_engine have
+internal `pantheon` names (`pantheon_web`, `PANTHEON_*`): those are their code, not this brand. Rename labels, never identifiers (same
 rule as `stack-ui/CLAUDE.md` → *Naming*, and the repo-is-identity rule for frontends).
 
 One `stack` command to run the **shared AI backends** and then **pick a frontend**. Backends are
@@ -42,7 +44,7 @@ sees changes.
   could never install. **One exception: `.containerignore` is a real copy, not a link** — podman
   does not follow a symlinked ignore file (it behaves as if there were none), and the build would
   then tar the whole `models/` tree. Install refreshes that copy so it can't drift either.
-- `stack-ui/` — **AI Ecosystem**, the control dashboard (a pytincture + wapyt app — Python in
+- `stack-ui/` — **Pantheon AI Ecosystem**, the control dashboard (a pytincture + wapyt app — Python in
   the browser — with its own Containerfile and `CLAUDE.md`). Lives in this repo rather than as a sibling project because it *is*
   part of the stack rather than a consumer of it, so `stack install` can build it and `start_app`
   reaches it via `$SELF` like the comfyui recipe. Was briefly a standalone repo
@@ -333,11 +335,11 @@ so an old unit (wrong path, or the old 240 s start timeout) is reported.
   release only once its tag is pushed, which is why step 2 below matters.
 - **Cutting a release**, in order:
   1. A PR that bumps `VERSION` and moves *Unreleased* under a new `## X.Y.Z — date` heading.
-  2. After it merges, on an up-to-date `master`: `git tag -a vX.Y.Z -m "AI Ecosystem X.Y.Z"`
+  2. After it merges, on an up-to-date `master`: `git tag -a vX.Y.Z -m "Pantheon AI Ecosystem X.Y.Z"`
      and `git push origin vX.Y.Z`.
   3. The GitHub release, with that changelog section as its notes:
      `gh release create vX.Y.Z --repo JotunheimPress/ai_ecosystem --verify-tag
-     --title "AI Ecosystem X.Y.Z" --notes-file …`.
+     --title "Pantheon AI Ecosystem X.Y.Z" --notes-file …`.
   4. Publish the wiki: `docs/publish-wiki.sh` (`--dry-run` first). Every release does this,
      even with no page changed, so the wiki's footer names the new release. Between releases,
      run it after any merged PR that touches `docs/wiki/`.

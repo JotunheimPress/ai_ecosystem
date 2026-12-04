@@ -1,4 +1,4 @@
-"""AI Ecosystem — the stack's control dashboard. Runs in the browser (Pyodide + wapyt).
+"""Pantheon AI Ecosystem — the stack's control dashboard. Runs in the browser (Pyodide + wapyt).
 
 Shape: a header toolbar (whether the backends run, Start/Stop, the separate start-at-boot
 toggle, and the workspace switch),
@@ -139,10 +139,10 @@ class StackUI(MainWindow):
         self._load_css()
         # Before any widget is built, so the first paint is already in the chosen colours.
         apply_theme(self, current_theme())
-        js.document.title = "AI Ecosystem"
+        js.document.title = "Pantheon AI Ecosystem"
 
         self.toolbar = self.add_toolbar("header", ToolbarConfig(label="Stack", items=[
-            ToolbarText(id="brand", text="AI Ecosystem"),
+            ToolbarText(id="brand", text="Pantheon AI Ecosystem"),
             ToolbarSeparator(),
             # What runs now and what starts at boot are separate settings (stack boot).
             ToolbarText(id="state", text="Backends …"),
@@ -306,7 +306,7 @@ class StackUI(MainWindow):
             spawn(self.refresh(), "refresh")
 
     def _show_release(self, rel) -> None:
-        """The AI Ecosystem release beside the brand (CSS draws data-version), and the
+        """The Pantheon AI Ecosystem release beside the brand (CSS draws data-version), and the
         checkout's commit in its tooltip. Nothing from an older stack that doesn't say."""
         el = self._brand
         if not el:
@@ -316,7 +316,7 @@ class StackUI(MainWindow):
             el.removeAttribute("title")
             return
         el.setAttribute("data-version", f"v{rel['version']}")
-        tip = f"AI Ecosystem {rel['version']}"
+        tip = f"Pantheon AI Ecosystem {rel['version']}"
         if rel.get("commit"):
             tip += f" (ai-stack {rel['commit']}{', modified' if rel.get('modified') else ''})"
         el.setAttribute("title", tip)
@@ -369,7 +369,7 @@ class StackUI(MainWindow):
         newer = bool(self.release.get("newer"))
         if newer:
             self.toolbar.set_text("update", f"Update {self.release.get('latest')}")
-            self.toolbar.set_tooltip("update", f"AI Ecosystem {self.release.get('latest')} is out: see About")
+            self.toolbar.set_tooltip("update", f"Pantheon AI Ecosystem {self.release.get('latest')} is out: see About")
         self.toolbar.set_hidden("update", not newer)
         if hasattr(self.screen, "on_release"):
             self.screen.on_release(self.release)

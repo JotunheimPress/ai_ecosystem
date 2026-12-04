@@ -1,4 +1,4 @@
-/* AI Ecosystem — styles for the parts wapyt does not draw (cards, banners, the console), and
+/* Pantheon AI Ecosystem — styles for the parts wapyt does not draw (cards, banners, the console), and
    the themes. Every colour is a variable set by <html data-sutheme> (ui/themes.py): five dark
    colourways shared with Whimsy (Bone, Ember, Moss, Dusk, Harbor) and Daylight. wapyt's own
    widgets are pointed at the same variables further down, so one attribute restyles the page. */

@@ -5,7 +5,7 @@
 ## The pieces
 
 ```
-                  frontends (own repos, own ports)          AI Ecosystem dashboard (:7863)
+                  frontends (own repos, own ports)          Pantheon AI Ecosystem dashboard (:7863)
                           │  http://oracle:5001                   │ drives `stack`
                           │  http://comfyui:8188                  │ (podman socket, session bus)
                           │  http://fortuna:8009                  ▼

@@ -1,4 +1,4 @@
-"""A client for Oracle, AI Ecosystem's text service. Standard library only: copy it as it is.
+"""A client for Oracle, Pantheon AI Ecosystem's text service. Standard library only: copy it as it is.
 
 Oracle's API is OpenAI-shaped, with KoboldCPP's sampler names as extra top-level fields
 (docs/wiki/text-api.md in ai_ecosystem). Ask `capabilities()` what the engine can do before

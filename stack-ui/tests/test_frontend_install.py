@@ -112,7 +112,7 @@ def test_add_refuses_a_clone_that_does_not_match_the_list(env):
 @pytest.mark.parametrize("over, why", [
     ({"port": 7863}, "the stack's own"),
     ({"container": "stackui"}, "the stack's own"),
-    ({"min_stack": "99.0.0"}, "needs AI Ecosystem 99.0.0"),
+    ({"min_stack": "99.0.0"}, "needs Pantheon AI Ecosystem 99.0.0"),
 ])
 def test_add_refuses_clashes_before_cloning(env, over, why):
     env["catalog"](**over)

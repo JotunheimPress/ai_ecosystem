@@ -27,13 +27,13 @@ the entry. Pick a port no other entry uses: the list is the port registry. Check
 
 ## Releases
 
-AI Ecosystem uses SemVer in [`VERSION`](../../VERSION). Add a line to *Unreleased* in
+Pantheon AI Ecosystem uses SemVer in [`VERSION`](../../VERSION). Add a line to *Unreleased* in
 [`CHANGELOG.md`](../../CHANGELOG.md) for anything a user would notice. When to bump which number
 is in `CLAUDE.md` → *Versioning and releases*. To release:
 
 1. Open a PR that bumps `VERSION` and moves *Unreleased* under the new version's heading.
 2. After it merges, tag `vX.Y.Z` on `master` and push the tag.
-3. Create the GitHub release, titled `AI Ecosystem X.Y.Z`, with that changelog section as its
+3. Create the GitHub release, titled `Pantheon AI Ecosystem X.Y.Z`, with that changelog section as its
    notes.
 4. Publish this wiki with `docs/publish-wiki.sh`, so its footer names the new release.
 

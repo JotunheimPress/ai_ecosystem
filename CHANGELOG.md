@@ -16,6 +16,11 @@ releases*).
 
 ## Unreleased
 
+### Changed
+
+- The product is now **Pantheon AI Ecosystem**: the dashboard, `stack version`, the README and the
+  wiki say so. The repo, the `stack` command and every name you type are unchanged.
+
 ## 1.7.0 — 2026-12-04
 
 ### Added

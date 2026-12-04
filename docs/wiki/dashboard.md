@@ -1,8 +1,8 @@
-# The dashboard (AI Ecosystem)
+# The dashboard (Pantheon AI Ecosystem)
 
 [Wiki home](README.md) · User guide
 
-AI Ecosystem is the stack's control panel. Start it with `stack stackui` and open
+Pantheon AI Ecosystem is the stack's control panel. Start it with `stack stackui` and open
 `http://localhost:7863`, or `http://<host>.local:7863` from a phone or another computer on the
 LAN.
 
