@@ -138,11 +138,11 @@ reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for 
 # frontend.json (load_frontends adds it here at run time, and stack-ui reads it from
 # `stack frontends --json`).
 declare -A LABEL=(
-  [router]="Router"
+  [router]="Hermes"
   [koboldcpp]="Oracle"
   [comfyui]="Morpheus"
   [fortuna]="Fortuna"
-  [postgres]="Database"
+  [postgres]="Mimir"
   [stackui]="AI Ecosystem"
 )
 

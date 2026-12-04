@@ -16,6 +16,11 @@ releases*).
 
 ## Unreleased
 
+### Changed
+
+- The dashboard and `stack status` name the router **Hermes** and the database **Mimir**.
+  Commands, container names and addresses are unchanged (`stack router`, `postgres:5432`).
+
 ### Added
 
 - **A shared database, optional:** PostgreSQL 18 with pgvector, as `postgres:5432` for apps on

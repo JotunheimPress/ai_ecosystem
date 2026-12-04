@@ -5,7 +5,8 @@ browser tab and toolbar), `stack version` and the changelog all say that. What a
 *types* stays as it is: the checkout folder `ai-stack/`, the command `stack`, the `stackui`
 service key, the `localhost/stackui` image, the `stack-ui/` directory. The GitHub repo is
 `JotunheimPress/ai_ecosystem` (named `ai-stack` until it went public, 2026-11); nothing may depend
-on the checkout's folder name (`stackctl.CHECKOUT`, `STACK_CHECKOUT` from `run-podman.sh`). Rename labels, never identifiers (same
+on the checkout's folder name (`stackctl.CHECKOUT`, `STACK_CHECKOUT` from `run-podman.sh`). Backends carry brands the same way (the `LABEL` table in `stack`): the router is **Hermes**,
+ComfyUI **Morpheus**, the database **Mimir**, decisions **Fortuna**. Rename labels, never identifiers (same
 rule as `stack-ui/CLAUDE.md` → *Naming*, and the repo-is-identity rule for frontends).
 
 One `stack` command to run the **shared AI backends** and then **pick a frontend**. Backends are

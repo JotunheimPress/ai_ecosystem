@@ -20,7 +20,7 @@ STATUS = {
     "release": {"version": "1.0.0", "commit": "eb1e253", "modified": False},
     "route": {"text": "halo.lan:5001", "where": "halo", "router_config": "current"},
     "apps": [
-        {"name": "router", "group": "backend", "label": "Router", "capability": "routing",
+        {"name": "router", "group": "backend", "label": "Hermes", "capability": "routing",
          "port": 5001, "up": True, "container": "backend-router", "description": "Routes text"},
         {"name": "koboldcpp", "group": "backend", "label": "Oracle", "capability": "text",
          "port": 5001, "up": True, "container": "koboldcpp-local", "description": "LLM",

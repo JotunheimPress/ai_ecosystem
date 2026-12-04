@@ -40,7 +40,7 @@ builds the image if needed, runs the container detached on `ai-net` with
 - Notes: [`fortuna/CLAUDE.md`](../../fortuna/CLAUDE.md). How the apps use it: [Decision models](decision-models.md);
   results per app: [`fortuna/USE_CASES.md`](../../fortuna/USE_CASES.md).
 
-## Postgres (shared database, optional): [`postgres/`](../../postgres/)
+## Mimir: Postgres (shared database, optional): [`postgres/`](../../postgres/)
 
 - PostgreSQL 18 + pgvector, pinned by digest, as `postgres:5432` on `ai-net` only: no host port and
   no router. Nothing exists until it is set up:
@@ -74,7 +74,7 @@ builds the image if needed, runs the container detached on `ai-net` with
 - It never starts an empty database where there was data, and the image is never upgraded by itself.
 - Notes: [`postgres/CLAUDE.md`](../../postgres/CLAUDE.md).
 
-## The router: [`router/`](../../router/)
+## Hermes, the router: [`router/`](../../router/)
 
 Stock nginx with a template. Upstreams are variables resolved per request, so a backend that is
 down gives a fast 502 instead of keeping nginx from starting. The container is labelled with a
