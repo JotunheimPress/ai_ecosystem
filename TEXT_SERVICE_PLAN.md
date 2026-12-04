@@ -289,7 +289,7 @@ is its own plan in that app's repo (S-5).
   (D-32): built and run on ai-net, health, capabilities and a streamed answer through Oracle, a
   reader leaving aborts the generation, `podman stop` in 1 s; then removed.
 
-### [ ] S-6: Docs and release for Oracle
+### [x] S-6: Docs and release for Oracle
 - Files: `docs/wiki/text-routing.md`, `docs/wiki/backends.md`, `docs/wiki/architecture.md`,
   `README.md` backends table, `CLAUDE.md` structure list and registry, `CHANGELOG.md`, `VERSION`
   (minor: a new backend; `status --json` only gains fields).
@@ -297,6 +297,12 @@ is its own plan in that app's repo (S-5).
   changed pages.
 - Needs: S-4, S-5.
 - Ticket: JotunheimPress/ai_ecosystem#45
+- Done 2026-12-04: README, `CLAUDE.md` (structure, registry, topology, install targets), wiki
+  (architecture, backends, text routing, frontends, plus S-5's two pages), changelog, `VERSION`
+  1.7.0. `docs/publish-wiki.sh --dry-run` lists the changed pages. The commands the pages show
+  were run in S-4, except `stack route halo` (no `halo.env` on this machine): **still to check on
+  a machine with one.** Merged with #50 (Hermes, Mimir) first. Tag, GitHub release and the wiki
+  publish follow the merge.
 
 ### Phase B: OpenRouter as a second engine
 

@@ -16,6 +16,8 @@ releases*).
 
 ## Unreleased
 
+## 1.7.0 — 2026-12-04
+
 ### Changed
 
 - The dashboard and `stack status` name the router **Hermes** and the database **Mimir**.
