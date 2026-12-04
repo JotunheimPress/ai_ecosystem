@@ -1,0 +1,10 @@
+# The template app is standard library only. Add a requirements.txt and a pip install here when
+# yours needs more; pin the base image by digest once the app is real.
+FROM docker.io/library/python:3.12-slim
+ENV PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY app/ /app/
+# No USER line: under rootless podman, root in the container is you on the host, so data/ stays
+# yours. Another user would map to a subuid that cannot write it.
+EXPOSE 7890
+CMD ["python3", "/app/main.py"]

@@ -118,9 +118,11 @@ Otherwise, and always in the dashboard, the stack uses a read-only token you giv
 
 ## Reaching the backends
 
-From inside a frontend's container (on `ai-net`): `http://koboldcpp:5001`,
-`http://comfyui:8188`, `http://fortuna:8009`. These names belong to the router, so they keep
-working when text moves to another machine.
+From inside a frontend's container (on `ai-net`): text `http://oracle:5001` (the older
+`http://koboldcpp:5001` reaches the same service), `http://comfyui:8188`, `http://fortuna:8009`.
+These names belong to the router, so they keep working when text moves to another machine. Text
+goes through [Oracle's text API](text-api.md); a new frontend starts from the
+[frontend template](frontend-template.md).
 
 ### The shared database
 
