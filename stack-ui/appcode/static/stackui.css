@@ -476,3 +476,28 @@ td.su-warn { color: var(--su-warn); }
 /* A tag that is also a button (the Frontends card's "No access?" → Credentials). */
 .su-tag-btn { cursor: pointer; font-family: inherit; }
 .su-tag-btn:hover { filter: brightness(1.1); text-decoration: underline; }
+
+/* --- the backend cards in gridstack (ui/cardgrid.py) ------------------------------
+   Heights follow the content (sizeToContent); the card is the item's only child, so it is
+   what gridstack measures. The head is the drag handle; Fold hides everything below it. */
+.su-section-head:has(.su-gs-reset) { flex-wrap: wrap; row-gap: 4px; }
+.su-section-head .su-gs-reset { margin-left: auto; align-self: center; }
+.grid-stack { margin: -7px; }            /* gridstack's 7px margin inside each item = 14px gaps */
+.grid-stack > .grid-stack-item > .grid-stack-item-content { overflow: visible; }
+.grid-stack .su-card { height: auto; }
+.grid-stack .su-card-head { cursor: grab; touch-action: none; }
+.grid-stack .su-card-head button, .grid-stack .su-card-head a { cursor: pointer; }
+.grid-stack-item.ui-draggable-dragging .su-card-head { cursor: grabbing; }
+.grid-stack-item.ui-draggable-dragging .su-card { box-shadow: var(--su-shadow);
+  border-color: var(--accLine); }
+.grid-stack > .grid-stack-placeholder > .placeholder-content {
+  border: 1px dashed var(--accLine); border-radius: var(--su-radius);
+  background: var(--accSoft); }
+.su-fold { padding: 4px 6px; min-width: 0; }
+.su-fold .mdi { margin: 0; font-size: 18px; }
+.su-folded .su-card-body, .su-folded .su-actions { display: none; }
+.su-folded .su-card { gap: 0; }
+/* Without gridstack (it didn't load) each card is a plain grid cell. */
+.su-gs-plain { display: flex; flex-direction: column; min-width: 0; }
+.su-gs-plain > .su-card { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .grid-stack, .grid-stack-item { transition: none !important; } }

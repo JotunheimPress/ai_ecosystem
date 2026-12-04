@@ -27,7 +27,7 @@ LAN.
 
 | Screen | What you can do |
 |---|---|
-| Overview | Hermes, the router (where each capability is served, route text to Halo), one card per capability (text, image and sound, decision) with what it has loaded, and the GPU's memory and load |
+| Overview | Hermes, the router (where each capability is served, route text to Halo), one card per capability (text, image and sound, decision, database) with what it has loaded, and the GPU's memory and load. Drag a card by its title to move it, fold it to its title with the arrow beside its status; see [Arranging the backend cards](#arranging-the-backend-cards) |
 | Language models | KoboldCPP's GGUFs: pick one, set GPU layers and the context window, delete; **Find on HuggingFace**; the **Fortuna** tab |
 | Image and audio | ComfyUI's checkpoints, LoRAs, VAEs, diffusion models and text encoders; find more on Civitai or HuggingFace |
 | VRAM planner | Live GPU memory, **Release ComfyUI VRAM**, **Release text model VRAM** / **Restore text model**, and how many layers of a GGUF fit next to a checkpoint and Fortuna |
@@ -64,6 +64,21 @@ filled in.
 
 The URL keeps your place (`#/llms`, `#/vram` …), so a reload or a bookmark returns to the same
 screen.
+
+## Arranging the backend cards
+
+The Overview's cards can be rearranged, in the browser you use:
+
+- **Move** a card by dragging its title. The others make room; heights follow what each card
+  shows, so nothing needs resizing.
+- **Fold** a card with the arrow at the right of its title. It keeps its name and its up/down
+  status; the arrow opens it again. A card can't be removed: every backend the stack runs keeps
+  its card.
+- **Reset layout** (top right of the section) puts every card back in its place, unfolded.
+- The arrangement is saved in this browser only, like the theme. Another computer or phone keeps
+  its own.
+- On a narrow screen (a phone) the cards stack in one column in your order and can't be dragged
+  there. Back at full width each is where you left it.
 
 ## Things worth knowing
 
