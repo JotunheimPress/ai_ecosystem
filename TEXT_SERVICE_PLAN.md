@@ -173,7 +173,7 @@ is its own plan in that app's repo (S-5).
 
 ### Phase A: Oracle in front of KoboldCPP
 
-### [ ] S-1: `oracle/server.py` serves its own API in front of KoboldCPP
+### [x] S-1: `oracle/server.py` serves its own API in front of KoboldCPP
 - Files: `oracle/server.py` (an engine interface, with the `koboldcpp` engine), `oracle/CLAUDE.md`,
   `oracle/tests/test_server.py`, `oracle/tests/fake_kobold.py`.
 - Interfaces: D-13 for the `koboldcpp` engine. Settings from the environment, as Fortuna's are:
@@ -192,6 +192,9 @@ is its own plan in that app's repo (S-5).
   `engine_up: false` while the fake is down.
 - Needs: nothing.
 - Ticket: JotunheimPress/ai_ecosystem#42
+- Done 2026-12-04: `python3 -m unittest discover -s oracle/tests` → 15 passed; by hand against
+  the live KoboldCPP: capabilities, tokencount, grammar on chat, the page byte-identical, a
+  repeated stream byte-identical to direct.
 
 ### [ ] S-2: `stack` installs, starts and reports Oracle (the router doesn't use it yet)
 - Files: `oracle/start.sh` (with `--check`, like `router/start.sh`), `stack`,
@@ -404,4 +407,20 @@ is its own plan in that app's repo (S-5).
 - Moving any app: each app's own plan (S-5).
 
 ## Decided while building
+
+- **D-23 (S-1): Oracle's own `/v1/*` goes straight through to KoboldCPP; no native fallback.**
+  KoboldCPP's OpenAI endpoints share its native parameters (`transform_genparams` in 1.111.2), and
+  live checks on 2026-12-04 got `grammar` honoured on `/v1/completions` and `/v1/chat/completions`
+  and `seed` repeatable. The one fix: those endpoints set `sampler_seed` from `seed`, so Oracle
+  copies a lone `sampler_seed` to `seed`. No field is dropped, so `X-Oracle-Dropped` is never sent
+  with this engine. If a later KoboldCPP stops honouring one: a test against the fake won't see
+  it; S-4's live Rhapsode check would. (Claude)
+- **D-24 (S-1): capabilities answer 200 while the engine is down**, with `engine_up: false` and
+  `model`/`context` null, because the features don't depend on the model being loaded. A released
+  model (`inactive`) counts as down. (Claude)
+- **D-25 (S-1): a caller that disconnects mid-stream also aborts the generation** when the request
+  carried a `genkey`, not only the relay, so the GPU (and, later, OpenRouter's bill) stops. (Claude)
+- **Observed (S-1):** KoboldCPP's first reply to a new prompt can differ from its repeats even at
+  temperature 0 with a seed, direct as well as through Oracle; repeats are byte-identical either
+  way. Comparisons must use repeats.
 
