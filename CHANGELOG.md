@@ -16,6 +16,13 @@ releases*).
 
 ## Unreleased
 
+### Added
+
+- The dashboard's backend cards can be arranged: drag a card by its title to move it, fold it to
+  its title with the arrow beside its status, and **Reset layout** to go back. Heights follow the
+  content. Cards can't be removed. The arrangement is kept per browser. Uses gridstack 14.1.1
+  (MIT), served by the dashboard itself.
+
 ### Changed
 
 - The product is now **Pantheon AI Ecosystem**: the dashboard, `stack version`, the README and the

@@ -61,6 +61,26 @@ def main() -> int:
             page.evaluate("localStorage.removeItem('stackui.theme')")
             page.reload()
             page.wait_for_selector(".su-card-title", timeout=120_000)
+            # The backend cards are a gridstack grid: Hermes plus a card per capability, folding
+            # to the title and back, the fold kept across a reload (localStorage), then Reset.
+            page.evaluate("location.hash = '#/infrastructure'")
+            page.wait_for_selector("#in-cards.grid-stack .grid-stack-item[gs-id=router]", timeout=30_000)
+            def height(name):
+                return page.evaluate(
+                    f"+document.querySelector('.grid-stack-item[gs-id={name}]').getAttribute('gs-h')")
+            open_h = height("router")
+            page.click('button[data-fold="router"]')
+            page.wait_for_timeout(600)
+            assert height("router") < open_h, ("fold", open_h, height("router"))
+            page.reload()
+            page.wait_for_selector("#in-cards.grid-stack .grid-stack-item[gs-id=router].su-folded",
+                                   timeout=120_000)
+            page.click('[data-layout-reset="1"]')
+            page.wait_for_timeout(800)
+            assert not page.query_selector(".su-folded"), "Reset layout left a card folded"
+            assert not page.query_selector(".grid-stack-item [data-close], .grid-stack-item .mdi-close"), \
+                "a backend card offers to be removed"
+            page.screenshot(path=str(SHOTS / f"{scheme}-backend-grid.png"))
             # Language models -> Fortuna: the pinned table with each file's integrity.
             page.evaluate("location.hash = '#/llms'")
             page.wait_for_timeout(1500)

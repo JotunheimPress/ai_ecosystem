@@ -1,0 +1,6 @@
+gridstack 14.1.1 (MIT), from the npm package gridstack@14.1.1: dist/gridstack-all.js,
+dist/gridstack-all.js.LICENSE.txt, dist/gridstack.min.css and LICENSE, unchanged.
+sha256 gridstack-all.js   83667b6e2baea97c4cd01f365c5858231192eb1a0ba45ee82af6f11d096aac9f
+sha256 gridstack.min.css  74efc82159c5e8d28cb2cebd9f912be9d728bb07fa83896a6b62f4a843207126
+Served from /static because the page's CSP allows scripts from this origin only.
+To update: npm pack gridstack@X, copy the same files, bump ?v= in ui/cardgrid.py.

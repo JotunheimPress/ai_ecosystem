@@ -15,7 +15,9 @@ Start/Stop, the separate **Start at boot** toggle, and the **workspace switch**)
 
 - **Infrastructure** (`#/infrastructure`, the landing page): the router (where each
   capability is served, the text route control), one card per **capability** (text, image
-  and sound, decision) with what it has loaded, and the GPU. Its sidebar screens: language
+  and sound, decision, database) with what it has loaded, and the GPU. The cards sit in a
+  **gridstack** grid (*Backend card grid* below): moved by dragging the title, folded to it,
+  never removed. Its sidebar screens: language
   models (installed GGUFs + HuggingFace search + Fortuna's models), image and audio models (ComfyUI files +
   Civitai search), VRAM planner; plus logs, custom nodes and doctor under System.
 - **Frontends** (`#/frontends`): the installed apps, with HTTPS links where a frontend offers
@@ -146,6 +148,7 @@ appcode/               # pytincture modules_path
     common.py          #   spawn, esc, toast, failed(), Stream (EventSource), Listeners
     themes.py          #   the theme swatches: Whimsy's five colourways + Daylight
     dashboard.py       #   InfrastructureView (router + capability cards + GPU), FrontendsView
+    cardgrid.py        #   the backend cards in gridstack: drag, fold, per-browser layout
     llms.py            #   Language models: Installed + Find on HuggingFace + Fortuna
     fortuna_models.py  #   its Fortuna tab: models.table rows, integrity, select/download/verify
     images.py          #   Image models: Installed + Find on Civitai + Find on HuggingFace
@@ -155,6 +158,7 @@ appcode/               # pytincture modules_path
     credentials.py     #   Credentials: saved repo tokens (hidden), Test, Remove, Add
   static/stackui.css   # served at /static (no-cache, so a rebuild's CSS shows on next load);
                        #   the palettes and wapyt's tokens mapped onto them
+  static/vendor/gridstack/  # gridstack 14.1.1 (MIT), vendored unchanged; VERSION says how to update
   wapyt-99.99.99-*.whl # the BROWSER's wapyt (git-ignored; dev_wheel.sh / the Containerfile)
 appcode/services/
   stack_api.py         # BFF: overview, action, current_job, doctor, nodes, latest_release
@@ -716,6 +720,38 @@ About dialog and toolbar badge), adapted:
   release is out and opens it.
 - `about.py` is imported by the browser: keep it pure (no file or network access) and import
   *names* from it.
+
+## Backend card grid (`ui/cardgrid.py`, since 2026-12-04)
+
+The Overview's cards (Hermes and one per capability) are **gridstack** widgets, keyed by the
+backend's name. 12 columns: Hermes spans them, a capability card takes 4.
+
+- **Vendored, not a CDN**: pytincture's CSP allows scripts only from this origin, so
+  `static/vendor/gridstack/` holds the npm package's `gridstack-all.js` and `gridstack.min.css`
+  unchanged, with its licence and a `VERSION` file (sha256s, how to update; bump the `?v=` in
+  `cardgrid.py`). It loads when the screen mounts; if it hasn't in 10 s the cards render in the
+  plain CSS grid, without moving or folding.
+- **Drag** by `.su-card-head` (buttons and links in it still click). **Fold** (`data-fold`, the
+  arrow after the status pill) hides the body and actions with `.su-folded`. There is **no remove
+  button**, on purpose: every backend `stack status` lists has a card.
+- **Heights are measured here, not by gridstack's `sizeToContent`**, which sizes a new widget
+  before its width applies (Hermes came out 319 rows tall and was pushed below the rest).
+  `resizeToContent` runs on a card whose markup changed, after new cards are placed (again at
+  50 and 400 ms, once the page has laid out), when the grid's width changes (a ResizeObserver:
+  the window, the sidebar folding), and after a column change has animated.
+- **Re-rendering keeps the grid.** Each poll puts the card's new markup into its existing
+  widget only when it changed, so a drag in progress, hover and focus survive the 10 s refresh.
+- **Saved per browser** in localStorage `stackui.backend-cards` (`{"layout": {name: [x, y, w]},
+  "folded": [names]}`), guarded like the theme. Saved on `dragstop` and on fold. **Restoring
+  uses `grid.load()`** in row order, twice around a measuring pass: placing cards one at a time
+  lets each shove the others out of order. A backend with no saved place goes after the rest;
+  one that disappears just loses its card.
+- **Narrow screens** (≤ 760 px): `column(1, "list")` and moving off; back to 12 columns, the
+  saved places are restored. Not gridstack's `columnOpts`, whose return to 12 columns doesn't
+  restore cards whose height changed in one column.
+- **Reset layout** clears the saved layout and folds.
+- The smoke test folds Hermes, reloads (the fold must persist), resets, and checks there is no
+  remove control.
 
 ## What the backends have loaded (`services/backends.py`)
 

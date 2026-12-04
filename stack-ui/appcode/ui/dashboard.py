@@ -1,8 +1,10 @@
 """The two workspaces: Infrastructure (the landing page) and Frontends.
 
 **Infrastructure** is the shared backends, grouped by what they provide rather than by
-name: the router on top (where each capability is served, and where text is routed), then
-one card per capability (text, image and sound, decision), then the GPU. Which card body a
+name: the router (where each capability is served, and where text is routed), one card per
+capability (text, image and sound, decision, database), then the GPU. The cards sit in a
+gridstack grid (``ui/cardgrid.py``): dragged by the title, folded to it, never removed; by
+default Hermes spans the top row. Which card body a
 backend gets comes from its `capability` in `stack status --json`, via
 ``services.backends.ADAPTERS``, so a new backend is a row in the stack, not a name check here.
 
@@ -26,6 +28,7 @@ from wapyt import progress_html
 
 from services.models_api import ModelsApi
 from services.stack_api import StackApi
+from ui.cardgrid import CardGrid
 from ui.common import (
     RELEASE_TEXT_CONFIRM,
     Listeners,
@@ -58,6 +61,8 @@ _CAPS = {
     "database": ("Database", "postgres:5432"),
 }
 _CAP_ORDER = ["text-service", "text", "image-sound", "decision", "database"]
+# Where each backend card sits and which are folded, per browser (ui/cardgrid.py).
+LAYOUT_KEY = "stackui.backend-cards"
 
 _KIND_LABEL = {"ckpt": "checkpoint", "unet": "diffusion model", "lora": "LoRA", "vae": "VAE",
                "clip": "text encoder", "control_net": "ControlNet"}
@@ -174,30 +179,45 @@ class InfrastructureView(_Cards):
         self.root = None
         self.listeners = Listeners()
         self.ov: dict = {}
+        self.cards: CardGrid | None = None
 
     def mount(self, root) -> None:
         self.root = root
         root.innerHTML = (
             '<div class="su-page">'
             '<section class="su-section">'
-            '<div class="su-section-head"><h2>Router</h2>'
-            '<span class="su-dim">one stable address per capability, for every frontend</span></div>'
-            '<div id="in-router"><div class="su-card su-skeleton"></div></div>'
-            '</section>'
-            '<section class="su-section">'
-            '<div class="su-section-head"><h2>Capabilities</h2>'
-            '<span class="su-dim">shared by every app on ai-net</span></div>'
-            '<div class="su-grid su-grid-3" id="in-caps">'
+            '<div class="su-section-head"><h2>Backends</h2>'
+            '<span class="su-dim">one stable address per capability, for every app on ai-net · '
+            'drag a card by its title</span>'
+            '<button class="su-btn su-ghost su-gs-reset" data-layout-reset="1" '
+            'title="Every card back to its place, unfolded">'
+            '<i class="mdi mdi-view-grid-outline"></i>Reset layout</button></div>'
+            '<div class="su-grid su-grid-3" id="in-cards">'
             '<div class="su-card su-skeleton"></div><div class="su-card su-skeleton"></div>'
             '<div class="su-card su-skeleton"></div></div>'
             '<div class="su-gpu" id="in-gpu"></div>'
             '</section>'
             '<pre class="su-raw" id="in-raw" hidden></pre>'
             '</div>')
+        self.cards = CardGrid(by_id("in-cards"), LAYOUT_KEY)
         self.listeners.on(root, "click", self._on_click)
 
     def unmount(self) -> None:
         self.listeners.clear()
+        if self.cards:
+            self.cards.destroy()
+            self.cards = None
+
+    def _on_click(self, ev) -> None:
+        btn = closest(ev, "button")
+        if btn and attr(btn, "data-fold"):
+            if self.cards:
+                self.cards.toggle(attr(btn, "data-fold"))
+        elif btn and attr(btn, "data-layout-reset"):
+            if self.cards:
+                self.cards.reset()
+        else:
+            super()._on_click(ev)
 
     def on_overview(self, ov: dict) -> None:
         self.ov = ov
@@ -209,7 +229,7 @@ class InfrastructureView(_Cards):
     # --- render -----------------------------------------------------------------
     def _render(self) -> None:
         ov = self.ov
-        if not ov or not by_id("in-caps"):
+        if not ov or not self.cards:
             return
         raw = by_id("in-raw")
         raw.hidden = bool(ov.get("parsed"))
@@ -217,11 +237,13 @@ class InfrastructureView(_Cards):
             raw.textContent = ov.get("raw") or ""
         backends = [a for a in ov.get("apps") or [] if a.get("group") == "backends"]
         router = next((a for a in backends if a["name"] == "router"), None)
-        by_id("in-router").innerHTML = self._router(router) if router else ""
         caps = [a for a in backends if a["name"] != "router"]
         caps.sort(key=lambda a: _CAP_ORDER.index(a.get("capability"))
                   if a.get("capability") in _CAP_ORDER else len(_CAP_ORDER))
-        by_id("in-caps").innerHTML = "".join(self._cap_card(a) for a in caps)
+        # Hermes spans the row by default, a capability a third of it: (name, html, width).
+        cards = [("router", self._router(router), 12)] if router else []
+        cards += [(a["name"], self._cap_card(a), 4) for a in caps]
+        self.cards.sync(cards)
         by_id("in-gpu").innerHTML = self._gpu_line()
 
     def _route(self) -> dict:
