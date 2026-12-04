@@ -2160,7 +2160,7 @@ case "${1:-}" in
   fortuna-model) cmd_fortuna_model "${2:-}" "${3:-}" ;;
   gpu-release) cmd_gpu_release "${2:-}" ;;
   gpu-restore) cmd_gpu_restore "${2:-}" ;;
-  version|--version|-V) stack_release; [[ "${2:-}" == --check ]] && version_check ;;
+  version|--version|-V) stack_release; if [[ "${2:-}" == --check ]]; then version_check; fi ;;
   # Print the header block by finding its closing rule rather than a fixed line
   # number -- the hardcoded 2,22 silently truncated the last lines of help as
   # soon as a command was added.
