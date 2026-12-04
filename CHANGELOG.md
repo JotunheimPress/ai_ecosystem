@@ -16,6 +16,11 @@ releases*).
 
 ## Unreleased
 
+### Changed
+
+- The dashboard and `stack status` name the router **Hermes** and the database **Mimir**.
+  Commands, container names and addresses are unchanged (`stack router`, `postgres:5432`).
+
 ### Added
 
 - **Oracle, the stack's own text service.** All text now goes through it, in front of KoboldCPP:

@@ -142,7 +142,7 @@ def test_set_up_postgres_is_a_backend(stack):
     run, eco = stack
     (eco / "postgres").mkdir()
     a = _apps(run("status", "--json")[0])["postgres"]
-    assert (a["group"], a["capability"], a["label"], a["up"]) == ("backend", "database", "Database", True)
+    assert (a["group"], a["capability"], a["label"], a["up"]) == ("backend", "database", "Mimir", True)
     assert not _apps(run("status", "--json", PG_READY="1")[0])["postgres"]["up"]
     assert "already up" in run("postgres")[0].stdout
 

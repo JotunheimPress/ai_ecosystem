@@ -28,7 +28,7 @@ stack route halo       # send text to HALO_HOST
 stack route local      # back to this machine's copy
 ```
 
-In the dashboard, the router card has **Route text to Halo** / **Serve text locally**. A switch is
+In the dashboard, the router's card (Hermes) has **Route text to Halo** / **Serve text locally**. A switch is
 graceful: nothing restarts, and replies already streaming finish on the old route.
 
 ## What changes while text is routed away
