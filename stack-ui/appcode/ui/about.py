@@ -1,4 +1,4 @@
-"""About AI Ecosystem: the release this checkout is on, whether a newer one is out, how to
+"""About Pantheon AI Ecosystem: the release this checkout is on, whether a newer one is out, how to
 update, and the project's links. Modelled on IguanaXterm's About dialog, as a screen here
 because every other page of the dashboard is one (``#/about``).
 

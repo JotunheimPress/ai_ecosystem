@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI Ecosystem (stack-ui) — ASGI entrypoint. pytincture + wapyt since 2026-10-26.
+"""Pantheon AI Ecosystem (stack-ui) — ASGI entrypoint. pytincture + wapyt since 2026-10-26.
 
     python service.py            # what the container runs
 
@@ -174,6 +174,6 @@ app = build_app()
 if __name__ == "__main__":
     import uvicorn
 
-    print(f"AI Ecosystem on http://{'127.0.0.1' if HOST in ('0.0.0.0', 'localhost') else HOST}:{PORT}/",
+    print(f"Pantheon AI Ecosystem on http://{'127.0.0.1' if HOST in ('0.0.0.0', 'localhost') else HOST}:{PORT}/",
           flush=True)
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")

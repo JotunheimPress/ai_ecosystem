@@ -436,7 +436,7 @@ def status() -> dict:
     """`stack status` in one shape, whichever way the stack can report it.
 
     {boot: "ON"|"OFF"|None (start at boot; None = no unit), apps: [...], parsed, route: {...}|None, warnings: [...],
-     release: {version, commit, modified}|None (the AI Ecosystem release; None from an older
+     release: {version, commit, modified}|None (the Pantheon AI Ecosystem release; None from an older
      stack or the text fallback), raw, duration_ms, source: "json"|"text"}. Each app: name, label, icon, up, port, desc,
     group (backends/frontends/control), self, and from JSON also capability, local (this
     machine's copy of a backend), https_port and https_setup.

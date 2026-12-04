@@ -29,7 +29,7 @@ STATUS = {
          "capability": None, "port": 7867, "up": False, "container": "companion-assistant",
          "description": "bar", "icon": "mdi-account-voice", "https_port": 7868,
          "https_setup": "/ca"},
-        {"name": "stackui", "group": "control", "label": "AI Ecosystem", "capability": None,
+        {"name": "stackui", "group": "control", "label": "Pantheon AI Ecosystem", "capability": None,
          "port": 7863, "up": True, "container": "stackui", "description": "this"},
         "not an app",
     ],

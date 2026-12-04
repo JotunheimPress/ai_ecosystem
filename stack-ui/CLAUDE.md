@@ -1,4 +1,4 @@
-# stack-ui — the AI Ecosystem control dashboard
+# stack-ui — the Pantheon AI Ecosystem control dashboard
 
 Web frontend for the stack itself. **Phases 0–5 built:** service status and control, streamed
 logs, model inventory with selection and delete, HuggingFace + Civitai browsing and downloads,
@@ -49,12 +49,12 @@ the image's copy of the code isn't inside the checkout), else the checkout this 
 the GitHub repo is `ai_ecosystem`, and a plain `git clone` names the folder after it.
 `ECO` (the ecosystem root) is `AI_ECOSYSTEM`, else the checkout's parent.
 
-**Naming.** The facing name is **AI Ecosystem** — the browser tab title, the toolbar brand,
+**Naming.** The facing name is **Pantheon AI Ecosystem** — the browser tab title, the toolbar brand,
 the `stack status` description, and the startup banner all say that. Everything an
 operator *types* is unchanged and must stay unchanged: the `stackui` service key (`stack stackui`,
 `stack down stackui`, `stack install stackui`), the `localhost/stackui` image, this `stack-ui/`
 directory, and the pytincture application name `stackui` (the page is `/stackui/`; `/`
-redirects there). Rename labels, never identifiers. AI Ecosystem is also the whole product's brand now
+redirects there). Rename labels, never identifiers. Pantheon AI Ecosystem is also the whole product's brand now
 (`../CLAUDE.md` → *Branding*); the toolbar shows its release beside the name (`_show_release`,
 from `release` in `stack status --json`), with the checkout's commit in the tooltip.
 
@@ -636,7 +636,7 @@ The Frontends screen drives `stack frontend available|add|update|remove` (`ai-st
   uses wapyt's danger style (focus starts on Cancel), and the confirm text goes through
   `textContent`, so a brand from a `frontend.json` can't inject markup.
 - **Available cards** show what the frontend uses (`needs`) and, when Install is disabled, why
-  (`problems`: a port or container clash, a newer AI Ecosystem needed, a folder already there).
+  (`problems`: a port or container clash, a newer Pantheon AI Ecosystem needed, a folder already there).
 - **Newer release badge** (since 2026-11-20): `stack frontend check --json` (verb `frontend_check`,
   read-only: `git ls-remote` on each installed frontend's origin, nothing fetched), cached in
   `services/frontend_updates.py` like `release_check` (6 h, 30 min after a failure, off with

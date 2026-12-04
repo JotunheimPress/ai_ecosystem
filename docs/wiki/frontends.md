@@ -31,7 +31,7 @@ stack frontend add <git URL>      # any other frontend: see "Any other frontend"
 ```
 
 - `add <name>` takes names from the list. It refuses before cloning if the frontend's port or
-  container name is already taken, or if it needs a newer AI Ecosystem, and refuses after
+  container name is already taken, or if it needs a newer Pantheon AI Ecosystem, and refuses after
   cloning if the frontend's own `frontend.json` doesn't match the list.
 - `check` asks each installed frontend's origin for its release tags (`vX.Y.Z`) and changes
   nothing. A frontend counts as behind when the newest tag isn't in its history yet, so a clone

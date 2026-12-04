@@ -189,7 +189,7 @@ podman run -d \
   "$IMAGE"
 
 echo ""
-echo "✓  AI Ecosystem is running."
+echo "✓  Pantheon AI Ecosystem is running."
 echo "   Open: http://localhost:${PORT}   (other devices: http://$(hostname -s).local:${PORT})"
 echo "   Logs: podman logs -f $CONTAINER"
 echo "   Stop: podman stop $CONTAINER"

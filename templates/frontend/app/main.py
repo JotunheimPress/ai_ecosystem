@@ -1,4 +1,4 @@
-"""My App: the smallest AI Ecosystem frontend. Replace this with your app; keep the contract.
+"""My App: the smallest Pantheon AI Ecosystem frontend. Replace this with your app; keep the contract.
 
 The contract (docs/wiki/frontend-template.md in ai_ecosystem):
 - GET /api/health answers 200 once the app serves; the stack's health probe and the dashboard

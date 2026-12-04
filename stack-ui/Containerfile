@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# AI Ecosystem (stack-ui) — pytincture + wapyt since 2026-10-26.
+# Pantheon AI Ecosystem (stack-ui) — pytincture + wapyt since 2026-10-26.
 #
 # pytincture needs Python 3.13+. wapyt, the widgetset, is not on PyPI, so the first stages
 # fetch it from GitHub at a pinned commit and build the two wheels a pytincture app needs
@@ -46,7 +46,7 @@ RUN set -eu; \
 FROM ${PYTHON_IMAGE}
 
 LABEL org.opencontainers.image.title="stack-ui"
-LABEL org.opencontainers.image.description="AI Ecosystem — control dashboard for the local AI stack"
+LABEL org.opencontainers.image.description="Pantheon AI Ecosystem — control dashboard for the local AI stack"
 
 # What `stack` shells out to, and therefore what has to exist in here:
 #   podman     — talks to the HOST engine over the mounted socket (client only, below)

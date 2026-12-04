@@ -1,4 +1,4 @@
-"""Oracle: AI Ecosystem's own text service, in front of whatever engine generates the text.
+"""Oracle: Pantheon AI Ecosystem's own text service, in front of whatever engine generates the text.
 
 Oracle's own API (TEXT_SERVICE_PLAN.md D-13):
 

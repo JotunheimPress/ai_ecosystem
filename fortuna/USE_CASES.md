@@ -1,6 +1,6 @@
 # Fortuna in practice: three use cases
 
-**Fortuna** is the AI Ecosystem's decision backend (`http://fortuna:8009`). It answers typed questions
+**Fortuna** is the Pantheon AI Ecosystem's decision backend (`http://fortuna:8009`). It answers typed questions
 about a piece of text: yes/no, pick one of N labels, or a level on a scale. Each answer comes with a
 calibrated probability. It generates no text. The engine today is JevK5, a 4B Qwen model with a
 distilled LoRA, run as a GGUF on llama.cpp: Q8 on the Strix Halo, Q4 beside KoboldCPP on a 12 GB

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# AI Ecosystem (repo: ai-stack) — one launcher for the local AI backends + frontends.
+# Pantheon AI Ecosystem (repo: ai-stack) — one launcher for the local AI backends + frontends.
 #
 #   stack                 interactive: ensure backends, then pick a frontend
 #   stack on / off        start / stop the backends now (= stack up / stack down backends).
@@ -46,7 +46,7 @@
 #                           all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
 #                           (postgres, the shared database, is optional: only by name)
 #   stack doctor          check prerequisites + what's installed, change nothing
-#   stack version [--check]  the AI Ecosystem release (VERSION) and the checkout's commit;
+#   stack version [--check]  the Pantheon AI Ecosystem release (VERSION) and the checkout's commit;
 #                           --check: is a newer release tagged on GitHub? (asks via git, so
 #                           your own git login works for a private fork; no token needed)
 #
@@ -80,15 +80,15 @@ version_check() {
   elif [[ "$latest" == "$STACK_VERSION" ]]; then
     echo "  ${C_GREEN}✓${C_OFF} this is the latest release"
   elif [[ "$(printf '%s\n%s\n' "$latest" "$STACK_VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" == "$latest" ]]; then
-    echo "  ${C_B}AI Ecosystem $latest is out${C_OFF}: git -C $SELF pull --ff-only && stack install"
+    echo "  ${C_B}Pantheon AI Ecosystem $latest is out${C_OFF}: git -C $SELF pull --ff-only && stack install"
   else
     echo "  newer than the latest release ($latest): an unreleased checkout"
   fi
 }
 
-stack_release()  {   # "AI Ecosystem 1.0.0 (ai-stack eb1e253, modified)"
+stack_release()  {   # "Pantheon AI Ecosystem 1.0.0 (ai-stack eb1e253, modified)"
   local c; c="$(stack_commit)"
-  echo "AI Ecosystem $STACK_VERSION${c:+ (ai-stack $c$(stack_modified && echo ", modified"))}"
+  echo "Pantheon AI Ecosystem $STACK_VERSION${c:+ (ai-stack $c$(stack_modified && echo ", modified"))}"
 }
 NET="ai-net"
 SVC="ai-stack-backends.service"     # systemd --user unit: start-at-boot only (stack boot)
@@ -153,7 +153,7 @@ declare -A LABEL=(
   [comfyui]="Morpheus"
   [fortuna]="Fortuna"
   [postgres]="Mimir"
-  [stackui]="AI Ecosystem"
+  [stackui]="Pantheon AI Ecosystem"
 )
 
 # What each backend provides. stack-ui groups its Infrastructure view by this, and
@@ -374,7 +374,7 @@ cmd_frontends() {
 #         "port": 7870, "https_port": 7871,         = its frontend.json; https_port optional
 #         "container": "my-app",                    = its frontend.json
 #         "needs": ["text", "image-sound", "decision", "database"],   capabilities it uses (CAP)
-#         "min_stack": "1.2.0" } ] }                optional: oldest AI Ecosystem it runs on
+#         "min_stack": "1.2.0" } ] }                optional: oldest Pantheon AI Ecosystem it runs on
 CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 
 # mode: list | json | plan NAME | verify NAME.  Installed frontends (frontend_manifests json)
@@ -474,7 +474,7 @@ def problems(row):
     out = []
     have = ver(stack_version)
     if row["min_stack"] and have and ver(row["min_stack"]) > have:
-        out.append(f"needs AI Ecosystem {row['min_stack']} or later (this is {stack_version}): update first")
+        out.append(f"needs Pantheon AI Ecosystem {row['min_stack']} or later (this is {stack_version}): update first")
     if row["repo"] in by_repo:
         return out
     if (Path(eco) / row["repo"]).exists():
@@ -2038,7 +2038,7 @@ cmd_install() {
   fi
   if [[ "$t" == postgres ]]; then echo "${C_B}Backends${C_OFF}"; ensure_net; install_postgres || rc=1; fi
   if [[ "$t" == all || "$t" == stackui ]]; then
-    echo "${C_B}AI Ecosystem${C_OFF}"; install_stackui || rc=1
+    echo "${C_B}Pantheon AI Ecosystem${C_OFF}"; install_stackui || rc=1
   fi
   echo
   # Missing weights are not an install failure — they're deliberately out of scope —

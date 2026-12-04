@@ -1,5 +1,5 @@
 """
-What AI Ecosystem is and where it lives: the project's links and version comparison.
+What Pantheon AI Ecosystem is and where it lives: the project's links and version comparison.
 **Both sides**: the About screen shows the links in the browser, and the server's release
 check (``release_check``) compares versions with ``is_newer``. Pure data and functions, so
 the browser can import it (import *names* from it, never the module: the packager only
@@ -16,7 +16,7 @@ import re
 __all__ = ["NAME", "REPO", "REPO_URL", "WIKI_URL", "RELEASES_URL", "ISSUES_URL",
            "CHANGELOG_URL", "parse_version", "is_newer"]
 
-NAME = "AI Ecosystem"
+NAME = "Pantheon AI Ecosystem"
 REPO = "JotunheimPress/ai_ecosystem"
 REPO_URL = f"https://github.com/{REPO}"
 WIKI_URL = f"{REPO_URL}/wiki"

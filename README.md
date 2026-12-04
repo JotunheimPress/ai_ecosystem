@@ -1,11 +1,11 @@
-# AI Ecosystem
+# Pantheon AI Ecosystem
 
-**AI Ecosystem** is a local, self-hosted AI stack: shared GPU **backends** for text, image and
+**Pantheon AI Ecosystem** is a local, self-hosted AI stack: shared GPU **backends** for text, image and
 sound, and decisions, behind one **router**; the **frontends** that use them; and a dashboard for
 all of it. One command, `stack`, drives everything. Bring the backends up once, then use whichever
 apps you want.
 
-**Names:** AI Ecosystem is the product's name, what you see and what the docs call it. The repo
+**Names:** Pantheon AI Ecosystem is the product's name, what you see and what the docs call it. The repo
 is `JotunheimPress/ai_ecosystem`, cloned as `ai-stack/` (any folder name works; the docs use
 that one), the command is `stack`, and the dashboard's service key
 is `stackui`. Those are what you type, and they don't change with the brand.
@@ -17,7 +17,7 @@ the one you have.
 guide (install, running, the dashboard, models, frontends, troubleshooting) and a developer guide.
 Its source is [`docs/wiki/`](docs/wiki/README.md), published with `docs/publish-wiki.sh`.
 
-![AI Ecosystem: the router, the text, image and decision backends with what each has loaded, and the GPU](stack-ui/docs/dashboard.png)
+![Pantheon AI Ecosystem: the router, the text, image and decision backends with what each has loaded, and the GPU](stack-ui/docs/dashboard.png)
 
 ## What's in it
 
@@ -39,7 +39,7 @@ cloned next to it (`stack frontends` lists them) and runs each on its own port, 
 [Frontends](docs/wiki/frontends.md) for how to install one, and the
 [frontend template](docs/wiki/frontend-template.md) to make your own.
 
-**The AI Ecosystem dashboard** (`stack-ui/`, port 7863) is the control panel: start and stop, start at
+**The Pantheon AI Ecosystem dashboard** (`stack-ui/`, port 7863) is the control panel: start and stop, start at
 boot, what each backend has loaded, model downloads and selection (HuggingFace, Civitai,
 Fortuna's pinned files), the VRAM planner, logs, the doctor, and six colour themes.
 
@@ -138,7 +138,7 @@ stack route [local|halo] # where text is served
 stack fortuna-model [list | fetch NAME | verify NAME]
 stack install [target]
 stack doctor
-stack version [--check]  # the AI Ecosystem release and this checkout's commit; is a newer one out?
+stack version [--check]  # the Pantheon AI Ecosystem release and this checkout's commit; is a newer one out?
 ```
 
 **To free the GPU for a game:** `stack off`, plus `stack boot off` if it should stay off after a

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start My App as a container on ai-net, the AI Ecosystem's network. `stack my-app` runs this
+# Start My App as a container on ai-net, the Pantheon AI Ecosystem's network. `stack my-app` runs this
 # (frontend.json "start"); `stack frontend add|update` runs it with --build-only ("build").
 set -euo pipefail
 
@@ -24,7 +24,7 @@ if ((BUILD)) || ! podman image exists "$IMAGE"; then
 fi
 ((ONLY)) && exit 0
 
-podman network exists ai-net || { echo "no ai-net network: install AI Ecosystem first (stack install)"; exit 1; }
+podman network exists ai-net || { echo "no ai-net network: install Pantheon AI Ecosystem first (stack install)"; exit 1; }
 podman rm -f "$CONTAINER" >/dev/null 2>&1 || true
 mkdir -p "$SCRIPT_DIR/data"
 

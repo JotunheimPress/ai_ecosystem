@@ -1,5 +1,5 @@
 """
-Is there a newer AI Ecosystem release? **Server side**: the browser cannot reach GitHub
+Is there a newer Pantheon AI Ecosystem release? **Server side**: the browser cannot reach GitHub
 (pytincture's CSP allows ``connect-src 'self'`` only). A plain module, not a BFF, so the
 cache survives pytincture re-executing BFF modules on every call; ``StackApi.latest_release``
 asks it. Modelled on IguanaXterm's ``release_check.py``.

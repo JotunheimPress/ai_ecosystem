@@ -98,7 +98,7 @@ for f, text in pages.items():
     (out / f"{names[f]}.md").write_text(LINK.sub(link, body))
 
 # The sidebar: the home page's tables (| [Page](x.md) | … |), under their ## headings.
-side = ["**[AI Ecosystem wiki](Home)**", ""]
+side = ["**[Pantheon AI Ecosystem wiki](Home)**", ""]
 for line in pages["README.md"].splitlines():
     if line.startswith("## ") and "guide" in line.lower():
         side += ["", f"**{line[3:].strip()}**", ""]
@@ -108,7 +108,7 @@ for line in pages["README.md"].splitlines():
 side += ["", "---", "", f"[Changelog]({blob}CHANGELOG.md) · [Repo](https://github.com/{slug})"]
 (out / "_Sidebar.md").write_text("\n".join(side) + "\n")
 (out / "_Footer.md").write_text(
-    f"AI Ecosystem {version} · built from [`docs/wiki/`]({tree}docs/wiki) at "
+    f"Pantheon AI Ecosystem {version} · built from [`docs/wiki/`]({tree}docs/wiki) at "
     f"[`{commit}`](https://github.com/{slug}/commit/{commit}). Edit it there, in a PR: "
     "changes made here are overwritten by the next publish.\n")
 print(f"built {len(pages)} pages: " + ", ".join(sorted(names.values())))
@@ -124,6 +124,6 @@ git diff --cached --stat | tail -n 20
 if ((DRY)); then
   echo "dry run: nothing pushed"; exit 0
 fi
-git commit -q -m "Publish docs/wiki/ at $COMMIT (AI Ecosystem $VERSION)"
+git commit -q -m "Publish docs/wiki/ at $COMMIT (Pantheon AI Ecosystem $VERSION)"
 git push -q origin HEAD
 echo "published: https://github.com/$SLUG/wiki"

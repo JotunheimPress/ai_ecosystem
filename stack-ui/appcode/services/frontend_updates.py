@@ -10,7 +10,7 @@ in this container, where git has no login, so a private frontend repo reads as
 
 Remembered for ``CHECK_TTL`` (a failed run for ``FAILURE_TTL``), shared by every tab. After an
 install, update or remove the dashboard asks with ``force`` so the badge follows at once.
-``STACK_UPDATE_CHECK=off`` turns this off along with the AI Ecosystem release check.
+``STACK_UPDATE_CHECK=off`` turns this off along with the Pantheon AI Ecosystem release check.
 """
 from __future__ import annotations
 
