@@ -25,7 +25,7 @@ Its source is [`docs/wiki/`](docs/wiki/README.md), published with `docs/publish-
 
 | Capability | Backend | Name on `ai-net` | On this machine |
 |---|---|---|---|
-| Text | **KoboldCPP** (GGUF models) | `http://koboldcpp:5001` | `localhost:5001` |
+| Text | **Oracle**, the stack's text service, in front of **KoboldCPP** (GGUF models) | `http://oracle:5001` (or `http://koboldcpp:5001`) | `localhost:5001` |
 | Image and sound | **ComfyUI** | `http://comfyui:8188` | `localhost:8188` (8189 where `host.env` sets `COMFYUI_PORT`) |
 | Decisions | **Fortuna**: yes/no, choice and score answers as calibrated probabilities | `http://fortuna:8009` | `127.0.0.1:8009` |
 | Database (optional) | **PostgreSQL** with pgvector, a login and schema per app | `postgres:5432` | `stack db shell` |
@@ -36,7 +36,8 @@ never need to know which copy serves them, and text can be moved to another mach
 
 **Frontends** are separate repos, each with a `frontend.json`; the stack discovers whichever are
 cloned next to it (`stack frontends` lists them) and runs each on its own port, side by side. See
-[Frontends](docs/wiki/frontends.md) for how to install one and how to make your own.
+[Frontends](docs/wiki/frontends.md) for how to install one, and the
+[frontend template](docs/wiki/frontend-template.md) to make your own.
 
 **The AI Ecosystem dashboard** (`stack-ui/`, port 7863) is the control panel: start and stop, start at
 boot, what each backend has loaded, model downloads and selection (HuggingFace, Civitai,
@@ -70,7 +71,7 @@ home folder they would land loose in `~`.
 `stack install` checks prerequisites, puts `stack` on your PATH, installs the systemd unit for
 this checkout, creates `ai-net`, builds the backend images and the dashboard, lays out
 `koboldcpp/` and `ComfyUI/` next to the checkout, and clones the pinned ComfyUI custom nodes.
-Targets: `all` (default), `backends`, `router`, `koboldcpp`, `comfyui`, `fortuna`, `postgres`
+Targets: `all` (default), `backends`, `router`, `oracle`, `koboldcpp`, `comfyui`, `fortuna`, `postgres`
 (optional, only when named), `stackui`, `service`, `path`.
 
 **It never downloads model weights.** A fresh install ends with *"install done, N item(s) need
@@ -159,6 +160,7 @@ ai_ecosystem/            # the ecosystem root ($AI_ECOSYSTEM, else this checkout
 ├── ComfyUI/             # ComfyUI's state: models, input, output, user, custom_nodes
 ├── fortuna/             # Fortuna's models/ and fortuna.env
 ├── router/              # route.conf: where text goes
+├── oracle/              # oracle.env: which KoboldCPP Oracle uses
 └── <frontends>/         # the frontends you cloned
 ```
 

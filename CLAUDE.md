@@ -55,10 +55,18 @@ sees changes.
   CPU's graphics — and the 4070 setup is byte-for-byte what it was. The AMD Halo box is the
   other profile (`HALO_PLAN.md`); both stay supported.
 - `router/` — the **backend router**: one nginx container (`backend-router`, stock
-  `nginx:1.28-alpine` + `router.conf.template`) that owns the name `koboldcpp` on ai-net and host
-  port **5001**, and forwards it to where text runs. The local copy runs as `koboldcpp-local` with
+  `nginx:1.28-alpine` + `router.conf.template`) that owns the names `koboldcpp` and `oracle` on ai-net and
+  host port **5001**, and forwards text to Oracle (or, without it, to where text runs). The local copy runs as `koboldcpp-local` with
   no host port. Route state is `$ECO/router/route.conf`, written only by `stack route`. Groundwork
   for the Halo box (`HALO_PLAN.md`). See `router/CLAUDE.md`.
+- `oracle/` — **Oracle**, the stack's own text service: one standard-library `server.py` on a stock
+  python image pinned by digest, container `oracle-local`, no host port. Once installed (`stack
+  install oracle`) all text goes through it: the router's text hop is `oracle-local:5001`, and
+  Oracle's `$ECO/oracle/oracle.env` (written by `stack route`) names the KoboldCPP. Its API is
+  OpenAI-shaped plus KoboldCPP's samplers; KoboldCPP's own endpoints pass through unchanged. See
+  `oracle/CLAUDE.md`, `docs/wiki/text-api.md` and `TEXT_SERVICE_PLAN.md` (OpenRouter next).
+- `templates/frontend/` — the **frontend template**: a working minimal frontend to copy
+  (`docs/wiki/frontend-template.md`), with `app/oracle.py`, the text client new frontends use.
 - `fortuna/` — **Fortuna**, typed decisions (yes/no, choice, score as calibrated probabilities)
   in TypeSafe's `/v1/systemone` shape, for frontends that today ask KoboldCPP for a label and parse
   it. Engine: JevK5 (a GGUF) on the official llama.cpp server image, pinned by digest. Named
@@ -105,7 +113,7 @@ stack db add|list|show|rotate|drop|use|shell|backup|restore  # the shared databa
 
 stack install      # one-time setup, idempotent: build backend images, create ai-net,
                    #   install the systemd unit, link onto PATH.
-                   #   targets: all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
+                   #   targets: all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
                    #   (postgres only when named: all and backends leave it out)
 stack doctor       # check prerequisites + what's installed; changes nothing
 ```
@@ -116,7 +124,8 @@ Typical: `stack up` (backends) → `stack` and pick a frontend, or `stack compan
 
 | App        | Kind      | Port | Backend it needs | How it starts |
 |------------|-----------|------|------------------|---------------|
-| router     | container | 5001, `HOST_COMFY_PORT`, 127.0.0.1:8009 | — | `ai-stack/router/start.sh` — container `backend-router`, aliases `koboldcpp`, `comfyui`, `fortuna`; started first, since every backend is health-probed through it |
+| router     | container | 5001, `HOST_COMFY_PORT`, 127.0.0.1:8009 | — | `ai-stack/router/start.sh` — container `backend-router`, aliases `oracle`, `koboldcpp`, `comfyui`, `fortuna`; started first, since every backend is health-probed through it |
+| oracle     | container | (via router) | koboldcpp | `ai-stack/oracle/start.sh` — container `oracle-local`, started right after the router once `$ECO/oracle/` exists; the router then sends text through it (`stack route` keeps that in step) |
 | koboldcpp  | container | (via router) | —        | `~/Development/ai_ecosystem/koboldcpp/start.sh` (detached, on `ai-net`, container `koboldcpp-local`) |
 | comfyui    | container | (via router) | —        | `ai-stack/comfyui/start.sh` (detached, on `ai-net`, container `comfyui-local`) |
 | fortuna    | container | (via router) | — | `ai-stack/fortuna/start.sh` (container `fortuna-local`) — typed decisions, `http://fortuna:8009/v1/systemone` on ai-net; models from `fortuna/models.table`, fetched only by `stack fortuna-model fetch` and sha256-verified; `stack doctor` reports the configured one (`fortuna/CLAUDE.md`) |
@@ -127,9 +136,11 @@ Typical: `stack up` (backends) → `stack` and pick a frontend, or `stack compan
 
 - **Shared network `ai-net`** (renamed from the legacy `sillytavern-net`). Containerized apps join it
   and reach every capability by name, **all through the backend router** (since 2026-11-19):
-  `http://koboldcpp:5001` (text), `http://comfyui:8188` (image and sound), `http://fortuna:8009`
-  (decision). The router forwards to `koboldcpp-local` (or the Halo box, `stack route`),
-  `comfyui-local` and `fortuna-local`, none of which publish a host port.
+  `http://oracle:5001` or `http://koboldcpp:5001` (text), `http://comfyui:8188` (image and sound),
+  `http://fortuna:8009` (decision). The router forwards text to `oracle-local`, which uses
+  `koboldcpp-local` or the Halo box (`stack route`); without Oracle, straight to those.
+  Image and decision go to `comfyui-local` and `fortuna-local`. None of the `*-local` containers
+  publish a host port.
 - **From the host:** `localhost:5001`, `localhost:$HOST_COMFY_PORT` (8188, or 8189 where the OS runs
   its own ComfyUI on 8188) and `127.0.0.1:8009`, all published by the router.
 - **Anything about "the copy on this GPU" bypasses the router** with `podman exec` into the

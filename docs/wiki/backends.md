@@ -74,6 +74,22 @@ builds the image if needed, runs the container detached on `ai-net` with
 - It never starts an empty database where there was data, and the image is never upgraded by itself.
 - Notes: [`postgres/CLAUDE.md`](../../postgres/CLAUDE.md).
 
+## Oracle (the text service): [`oracle/`](../../oracle/)
+
+The stack's own text API, in front of KoboldCPP: OpenAI-shaped, with KoboldCPP's samplers as named
+extensions, `capabilities` saying what the engine can do, and every other path passed through to
+KoboldCPP unchanged. One standard-library Python file on a stock Python image pinned by digest,
+mounted read-only; no image of our own and no host port. `stack install oracle` (also in `all`
+and `backends`) writes `$ECO/oracle/oracle.env`; `stack up` starts it right after the router and
+then sends text through it. Its engine follows `stack route`.
+
+- Measured: +1.4 ms to the first streamed token (358.7 against 357.3 ms, median of 20).
+- While it is down, text is down: `stack up` starts it again without reloading the model, and a
+  crash restarts it in about 7 s.
+- The API and how an app moves onto it: [Oracle's text API](text-api.md). Notes:
+  [`oracle/CLAUDE.md`](../../oracle/CLAUDE.md). The plan, with OpenRouter as its next engine:
+  [`TEXT_SERVICE_PLAN.md`](../../TEXT_SERVICE_PLAN.md).
+
 ## The router: [`router/`](../../router/)
 
 Stock nginx with a template. Upstreams are variables resolved per request, so a backend that is
