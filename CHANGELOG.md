@@ -23,6 +23,10 @@ releases*).
 - New screenshots of the dashboard in the README and the wiki (Overview, Frontends, VRAM planner,
   About), kept in `docs/wiki/images/`; `docs/publish-wiki.sh` copies them to the wiki.
 
+### Fixed
+
+- `stack version` exits 0. It exited 1 whenever `--check` wasn't given, so a script testing it saw a failure.
+
 ## 1.7.0 — 2026-12-04
 
 ### Added
