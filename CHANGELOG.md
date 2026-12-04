@@ -18,11 +18,6 @@ releases*).
 
 ## 1.7.0 — 2026-12-04
 
-### Changed
-
-- The dashboard and `stack status` name the router **Hermes** and the database **Mimir**.
-  Commands, container names and addresses are unchanged (`stack router`, `postgres:5432`).
-
 ### Added
 
 - **Oracle, the stack's own text service.** All text now goes through it, in front of KoboldCPP:
@@ -35,15 +30,16 @@ releases*).
   engine. The wiki's new *Oracle's text API* page says how an app moves onto it.
 - **A frontend template**, `templates/frontend/`: a small working frontend that follows every
   convention, with the text client new apps copy. The wiki's new *Frontend template* page.
-
 - **A shared database, optional:** PostgreSQL 18 with pgvector, as `postgres:5432` for apps on
   `ai-net` (no host port). `stack install postgres` sets it up; `stack up` then starts it with the
-  other backends, and the dashboard has a Database card. `stack db` gives each app its own login and
+  other backends, and the dashboard has a card for it, **Mimir**. `stack db` gives each app its own login and
   schema, and makes and restores backups. They are also made daily at 03:30, keeping the newest 7 of
   each database, and `stack doctor` says when they are missing or old.
 
 ### Changed
 
+- The dashboard and `stack status` name the router **Hermes** and the database **Mimir**.
+  Commands, container names and addresses are unchanged (`stack router`, `postgres:5432`).
 - The dashboard's text card is now labelled **KoboldCPP**; "Oracle" is the text service in front
   of it. `stack status --json` carries `route.via` (the router's own hop) beside `route.text`
   (where text is made).
