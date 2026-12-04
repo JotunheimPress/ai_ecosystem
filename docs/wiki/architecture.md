@@ -6,22 +6,27 @@
 
 ```
                   frontends (own repos, own ports)          AI Ecosystem dashboard (:7863)
-                          │  http://koboldcpp:5001                │ drives `stack`
+                          │  http://oracle:5001                   │ drives `stack`
                           │  http://comfyui:8188                  │ (podman socket, session bus)
                           │  http://fortuna:8009                  ▼
                           ▼                                     stack
    ai-net ──────── backend-router (nginx) ───────────────────────────────────────────
                     │            │             │
-           koboldcpp-local   comfyui-local   fortuna-local        (no host ports)
+               oracle-local  comfyui-local   fortuna-local        (no host ports)
+                    │
+           koboldcpp-local
            or the Halo box
 ```
 
 - **Everything is a Podman container** on one network, **`ai-net`**: the router, the three
   AI backends, the database where it is set up, every frontend and the dashboard.
-- **The router** (`backend-router`, stock `nginx:1.28-alpine`) owns the names `koboldcpp`,
-  `comfyui` and `fortuna` on `ai-net` and their host ports (5001, the ComfyUI port, and
+- **The router** (`backend-router`, stock `nginx:1.28-alpine`) owns the names `oracle`,
+  `koboldcpp`, `comfyui` and `fortuna` on `ai-net` and their host ports (5001, the ComfyUI port, and
   `127.0.0.1:8009`). It forwards to the `*-local` containers, which publish nothing; text can go to
   another machine instead. Details: [`router/CLAUDE.md`](../../router/CLAUDE.md).
+- **Text goes through Oracle** (`oracle-local`), the stack's own text service, which picks the
+  KoboldCPP (this machine's or the Halo box's). Apps written for KoboldCPP keep working: Oracle
+  passes its endpoints through. Details: [Oracle's text API](text-api.md).
 - **The database is not behind the router.** Where it is set up, apps reach the container itself at
   `postgres:5432`; people use `stack db shell`. It is left up by `stack off`. Details:
   [`postgres/CLAUDE.md`](../../postgres/CLAUDE.md).
@@ -59,6 +64,7 @@ sibling directories under the ecosystem root and is never committed:
 | `fortuna/` | `models/` (with `.verified`/`.mismatch` stamps), `fortuna.env` |
 | `postgres/` | `clients/` (each app's connection settings), `backups/`, `dropped/`; the data itself is the podman volume `ai-stack-postgres` |
 | `router/` | `route.conf`, written only by `stack route` |
+| `oracle/` | `oracle.env`: which KoboldCPP Oracle uses, written only by `stack` |
 | `model-sources.json` | where each file the dashboard downloaded came from |
 
 The root is `$AI_ECOSYSTEM` if set, else the checkout's parent. Never hard-code a path.

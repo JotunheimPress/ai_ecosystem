@@ -22,7 +22,7 @@ STATUS = {
     "apps": [
         {"name": "router", "group": "backend", "label": "Hermes", "capability": "routing",
          "port": 5001, "up": True, "container": "backend-router", "description": "Routes text"},
-        {"name": "koboldcpp", "group": "backend", "label": "Oracle", "capability": "text",
+        {"name": "koboldcpp", "group": "backend", "label": "KoboldCPP", "capability": "text",
          "port": 5001, "up": True, "container": "koboldcpp-local", "description": "LLM",
          "local": {"state": "stopped", "probed": True}},
         {"name": "companion-assistant", "group": "frontend", "label": "Cantinero",
@@ -143,6 +143,19 @@ def test_no_restart_banner_when_routed_to_halo(kobold_dir):
 
 def test_missing_route_file_means_local(kobold_dir):
     assert inventory.text_is_local()
+
+
+@pytest.mark.parametrize("env, route, local", [
+    ("ORACLE_ROUTE=local\nORACLE_KOBOLD_URL=http://koboldcpp-local:5001\n", "koboldcpp-local:5001", True),
+    ("ORACLE_ROUTE=halo\nORACLE_KOBOLD_URL=http://halo.lan:5001\n", "halo.lan:5001", False),
+    (None, "koboldcpp-local:5001", True),           # no settings: Oracle's own default
+])
+def test_through_oracle_the_route_is_its_engine(kobold_dir, monkeypatch, env, route, local):
+    (kobold_dir / "route.conf").write_text("set $kobold_up oracle-local:5001;\n")
+    monkeypatch.setattr(inventory, "ORACLE_ENV", kobold_dir / "oracle.env")
+    if env:
+        (kobold_dir / "oracle.env").write_text("# written by stack\n" + env)
+    assert inventory.text_route() == route and inventory.text_is_local() is local
 
 
 def test_fortuna_adapter(monkeypatch):

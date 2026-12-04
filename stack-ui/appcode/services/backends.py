@@ -29,6 +29,8 @@ COMFY = vram.COMFY
 # Fortuna's own /health, not /v1/models: that needs the API key when one is set, and
 # /health already names the model ({"ok": true, "model": "jevk5-4b-q8"}).
 FORTUNA = "http://127.0.0.1:8009"
+# Oracle, the text service (TEXT_SERVICE_PLAN.md): on ai-net only, so asked through the router.
+ORACLE = f"{KOBOLD}/__router/oracle/capabilities"
 
 # File types a ComfyUI loader input names. Matching on the value's extension (rather than a
 # list of loader node classes) keeps custom-node loaders working without a table to maintain.
@@ -160,10 +162,24 @@ def fortuna() -> dict:
     return out
 
 
+def oracle() -> dict:
+    """Oracle's engine and what it can do (/oracle/v1/capabilities): engine, where, model,
+    context, leaves_machine, engine_up, features. {"up": False} when Oracle doesn't answer."""
+    c = _get(ORACLE)
+    if not isinstance(c, dict) or not isinstance(c.get("engine"), str):
+        return {"up": False}
+    return {"up": True, **c}
+
+
 # One adapter per capability (`stack status --json`), so a card is chosen by what a backend
 # provides rather than by its name.
-ADAPTERS = {"text": "kobold", "image-sound": "comfy", "decision": "fortuna"}
+ADAPTERS = {"text-service": "oracle", "text": "kobold", "image-sound": "comfy", "decision": "fortuna"}
 
 
-def snapshot() -> dict:
-    return {"kobold": kobold(), "comfy": comfy(), "fortuna": fortuna(), "at": time.time()}
+def snapshot(apps: list | None = None) -> dict:
+    """Oracle is asked only when the status lists it up: absent, the router's 502 for it
+    takes ~2 s (its resolver timeout), on every poll."""
+    out = {"kobold": kobold(), "comfy": comfy(), "fortuna": fortuna(), "at": time.time()}
+    if any(a.get("name") == "oracle" and a.get("up") for a in apps or []):
+        out["oracle"] = oracle()
+    return out

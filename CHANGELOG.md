@@ -16,12 +16,25 @@ releases*).
 
 ## Unreleased
 
+## 1.7.0 — 2026-12-04
+
 ### Changed
 
 - The dashboard and `stack status` name the router **Hermes** and the database **Mimir**.
   Commands, container names and addresses are unchanged (`stack router`, `postgres:5432`).
 
 ### Added
+
+- **Oracle, the stack's own text service.** All text now goes through it, in front of KoboldCPP:
+  an OpenAI-shaped API with KoboldCPP's samplers as named extensions, `capabilities` saying what
+  the engine can do, and KoboldCPP's own endpoints passed through unchanged, so every app keeps
+  working. Apps reach it as `http://oracle:5001` (or `http://koboldcpp:5001`, as before). It adds
+  about 1.4 ms to the first token. `stack install oracle` (also in `all` and `backends`) sets it
+  up, `stack up` starts it, and `stack route` picks its KoboldCPP. The dashboard has an Oracle
+  card: the engine, the model, its context and what it can do. OpenRouter is planned as its next
+  engine. The wiki's new *Oracle's text API* page says how an app moves onto it.
+- **A frontend template**, `templates/frontend/`: a small working frontend that follows every
+  convention, with the text client new apps copy. The wiki's new *Frontend template* page.
 
 - **A shared database, optional:** PostgreSQL 18 with pgvector, as `postgres:5432` for apps on
   `ai-net` (no host port). `stack install postgres` sets it up; `stack up` then starts it with the
@@ -31,6 +44,9 @@ releases*).
 
 ### Changed
 
+- The dashboard's text card is now labelled **KoboldCPP**; "Oracle" is the text service in front
+  of it. `stack status --json` carries `route.via` (the router's own hop) beside `route.text`
+  (where text is made).
 - `stack off` and the dashboard's **Stop backends** leave the database running, if it is set up.
   `stack down backends` stops it.
 - Removing a frontend leaves its data in the shared database; `stack db drop` removes that.

@@ -2,9 +2,13 @@
 
 [Wiki home](README.md) · User guide
 
-The router can send **text** (KoboldCPP) to a KoboldCPP on another machine, the AMD Halo box,
-while image, sound and decisions stay local. Frontends notice nothing: they keep using
-`http://koboldcpp:5001`.
+Text can be served by a KoboldCPP on another machine, the AMD Halo box, while image, sound and
+decisions stay local. Frontends notice nothing: they keep using `http://oracle:5001` (or the older
+`http://koboldcpp:5001`).
+
+Text goes through **Oracle**, the stack's text service ([Oracle's text API](text-api.md)), and
+`stack route` tells Oracle which KoboldCPP to use. Where Oracle isn't installed, or isn't
+answering, the router sends text straight to that KoboldCPP instead.
 
 ## Setting it up
 
@@ -19,13 +23,13 @@ Only letters, digits, dots and hyphens are accepted.
 ## Switching
 
 ```bash
-stack route            # show where text goes now
+stack route            # show where text goes now: text → koboldcpp-local:5001 (through Oracle)
 stack route halo       # send text to HALO_HOST
 stack route local      # back to this machine's copy
 ```
 
 In the dashboard, the router's card (Hermes) has **Route text to Halo** / **Serve text locally**. A switch is
-graceful: replies already streaming finish on the old route.
+graceful: nothing restarts, and replies already streaming finish on the old route.
 
 ## What changes while text is routed away
 
@@ -35,4 +39,4 @@ graceful: replies already streaming finish on the old route.
   other machine serves.
 
 Background and the full Halo plan: [`HALO_PLAN.md`](../../HALO_PLAN.md),
-[`router/CLAUDE.md`](../../router/CLAUDE.md).
+[`router/CLAUDE.md`](../../router/CLAUDE.md), [`oracle/CLAUDE.md`](../../oracle/CLAUDE.md).

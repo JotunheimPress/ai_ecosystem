@@ -39,7 +39,7 @@ class StackApi:
             **st,
             "busy": bool(job and not job.done),
             "job": job.public() if job and not job.done else None,
-            "backends": backends.snapshot(),
+            "backends": backends.snapshot(st.get("apps")),
             "disk": stackctl.disk(),
             "gpu": gpu.read(),
         }

@@ -120,13 +120,25 @@ def write_preset(model: str, gpu_layers: int | None) -> None:
     os.replace(tmp, PRESETS)
 
 
+ORACLE_ENV = ECO / "oracle" / "oracle.env"
+
+
 def text_route() -> str:
-    """The router's text target, e.g. koboldcpp-local:5001. Read, never written, here."""
+    """Where text is generated, e.g. koboldcpp-local:5001. Read, never written, here. When the
+    router sends text through Oracle (TEXT_SERVICE_PLAN.md S-4), that is the engine Oracle's
+    settings name, not Oracle itself."""
     try:
         m = re.search(r"set \$kobold_up\s+([^;\s]+)\s*;", ROUTE_FILE.read_text())
     except OSError:
         m = None
-    return m.group(1) if m else "koboldcpp-local:5001"
+    target = m.group(1) if m else "koboldcpp-local:5001"
+    if target.startswith("oracle-local:"):
+        try:
+            u = re.search(r"^ORACLE_KOBOLD_URL=[\"']?http://([^\s\"'/]+)", ORACLE_ENV.read_text(), re.M)
+        except OSError:
+            u = None
+        target = u.group(1) if u else "koboldcpp-local:5001"
+    return target
 
 
 def text_is_local() -> bool:

@@ -10,7 +10,7 @@
 #                           Gaming: stack off, plus stack boot off to stay off after a reboot.
 #   stack up              start the backends now
 #   stack status [--json] show what's up (--json: for stack-ui and scripts)
-#   stack <app>           start one app: a backend (router|koboldcpp|comfyui|fortuna|postgres),
+#   stack <app>           start one app: a backend (router|oracle|koboldcpp|comfyui|fortuna|postgres),
 #                           stackui, or an installed frontend by its repo name (stack frontends)
 #   stack frontends [--json]  list the installed frontends (each repo's frontend.json)
 #   stack frontend available [--json]  the official frontends (frontends.json) and which are installed
@@ -43,7 +43,7 @@
 #                           the shared database (stack db alone explains them; postgres/db.sh)
 #   stack install [target]  one-time setup: build backend images, create the network,
 #                           install the systemd unit, link onto PATH. Idempotent.
-#                           all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
+#                           all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
 #                           (postgres, the shared database, is optional: only by name)
 #   stack doctor          check prerequisites + what's installed, change nothing
 #   stack version [--check]  the AI Ecosystem release (VERSION) and the checkout's commit;
@@ -99,11 +99,18 @@ host_profile_load || HOST_PROFILE_BAD=1
 
 # router first: every backend is health-probed THROUGH it, so without it they read as down
 # and `stack up` would reload models that were already serving.
-BACKENDS=(router koboldcpp comfyui fortuna)
+# Oracle, the text service (TEXT_SERVICE_PLAN.md), comes right after it: KoboldCPP is read
+# through Oracle once text goes through it, so Oracle has to be up before KoboldCPP is checked.
 # Postgres is optional (POSTGRES_PLAN.md): a backend only once `stack install postgres` has set it
 # up, which its state directory records. Until then it is in no list, no status and no `up`.
+# Oracle is installed by `install all`, but a checkout updated and not yet re-installed has no
+# $ORACLE_STATE, and then Oracle is left out the same way (D-10), so text keeps going direct.
 PG_STATE="${POSTGRES_STATE:-$ECO/postgres}"
-[[ -d $PG_STATE ]] && BACKENDS=(router postgres koboldcpp comfyui fortuna)
+ORACLE_STATE="${ORACLE_STATE:-$ECO/oracle}"
+BACKENDS=(router)
+[[ -d $ORACLE_STATE ]] && BACKENDS+=(oracle)
+[[ -d $PG_STATE ]] && BACKENDS+=(postgres)
+BACKENDS+=(koboldcpp comfyui fortuna)
 FRONTENDS=()   # filled from the installed repos' frontend.json by load_frontends
 # Control apps are shown and startable like the rest, but deliberately excluded from
 # `down all` / `down frontends`: stack-ui is the thing you're clicking in, and having a
@@ -117,6 +124,8 @@ reg() { local k=$1; PORT[$k]=$2; HEALTH[$k]=$3; DESC[$k]=$4; KIND[$k]=$5; CNAME[
 # ports; this machine's copies run as `*-local` behind it, with no host ports (router/,
 # HALO_PLAN.md). Health URLs go through the router: they report what frontends get.
 reg router    5001 "http://localhost:5001/__router/health" "Routes every capability to where it runs" container backend-router
+# Oracle publishes no host port; its health is read through the router, like the others'.
+reg oracle    5001 "http://localhost:5001/__router/oracle/health" "The stack's own text API, in front of the engine" container oracle-local
 reg koboldcpp 5001 "http://localhost:5001/api/v1/model"  "LLM text generation (KoboldCPP)"          container koboldcpp-local
 reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats" "Image, video and audio generation (ComfyUI)" container comfyui-local
 # Typed decisions (/v1/systemone): JevK5 on llama.cpp. Up = model loaded (fortuna/CLAUDE.md).
@@ -139,7 +148,8 @@ reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for 
 # `stack frontends --json`).
 declare -A LABEL=(
   [router]="Hermes"
-  [koboldcpp]="Oracle"
+  [oracle]="Oracle"
+  [koboldcpp]="KoboldCPP"
   [comfyui]="Morpheus"
   [fortuna]="Fortuna"
   [postgres]="Mimir"
@@ -151,6 +161,7 @@ declare -A LABEL=(
 # the UI. Only backends have one.
 declare -A CAP=(
   [router]=routing
+  [oracle]=text-service
   [koboldcpp]=text
   [comfyui]=image-sound
   [fortuna]=decision
@@ -168,6 +179,7 @@ declare -A LOCAL_PROBE=(
   [koboldcpp]="curl -sf -m 3 http://127.0.0.1:5001/api/v1/model | grep -qvE '\"(koboldcpp/)?inactive\"'"
   [comfyui]="python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8188/system_stats\", timeout=3)'"
   [fortuna]="curl -sf -m 3 -o /dev/null http://127.0.0.1:8009/health"
+  [oracle]="python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:5001/health\", timeout=3)'"
 )
 
 # ---- frontends: discovered, not registered ---------------------------------------------
@@ -195,7 +207,7 @@ declare -A LOCAL_PROBE=(
 # skipped and reported by `stack doctor`, never fatal: one broken clone mustn't take the
 # whole launcher down. Names a command or a built-in app already uses are refused, since
 # `stack <name>` would never reach them.
-FRONTEND_RESERVED=("${BACKENDS[@]}" "${CONTROL[@]}" postgres db all backends frontends
+FRONTEND_RESERVED=("${BACKENDS[@]}" "${CONTROL[@]}" postgres oracle db all backends frontends
   menu on enable off disable gaming up status st down restart logs route install setup
   doctor check help fortuna-model gpu-release gpu-restore boot version frontend)
 
@@ -370,7 +382,7 @@ CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 # staged clone's checked manifest instead.
 frontend_catalog() {
   local builtin_ports="${PORT[router]} ${PORT[comfyui]} ${PORT[fortuna]} ${PORT[stackui]}"
-  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} ${CNAME[postgres]} ${CNAME[stackui]}"
+  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} ${CNAME[postgres]} ${CNAME[oracle]} ${CNAME[stackui]}"
   # stdin carries this script (python3 -), so the installed list travels in the environment.
   local installed; installed="$(cat)"
   INSTALLED="$installed" python3 - "$CATALOG" "$STACK_VERSION" "$ECO" "$builtin_ports" "$builtin_names" "$@" \
@@ -994,7 +1006,13 @@ is_up() {
 }
 
 # Where people find an app that is up: every one has a page or port here except Postgres.
-app_address() { [[ $1 == postgres ]] && echo "postgres:${PORT[postgres]} on $NET" || echo "http://localhost:${PORT[$1]}"; }
+app_address() {
+  case $1 in
+    postgres) echo "postgres:${PORT[postgres]} on $NET" ;;
+    oracle)   echo "oracle-local:5001 on $NET" ;;
+    *)        echo "http://localhost:${PORT[$1]}" ;;
+  esac
+}
 
 # PID currently listening on a host port ("" if free). Used by the `proc` kind — no
 # app uses it today (ComfyUI, the last one, is now a container), but the branch is
@@ -1005,7 +1023,7 @@ wait_up() { local a=$1 n=${2:-60} i; for ((i=0;i<n;i++)); do ready "$a" && retur
 
 # Is what the router serves for this app THIS machine's copy? Only text can be routed
 # elsewhere (`stack route halo`); everything else is always served locally.
-route_is_local() { [[ "$(route_now)" == koboldcpp-local:* ]]; }
+route_is_local() { [[ "$(text_target)" == koboldcpp-local:* ]]; }
 serves_local()   { [[ $1 != koboldcpp ]] || route_is_local; }
 
 # This machine's copy of a backend, bypassing the router:
@@ -1027,7 +1045,16 @@ local_state() {
 # "Up" for starting and waiting: the local copy whenever the served address isn't it, so
 # `stack koboldcpp` while text is routed to Halo loads and waits for THIS copy instead of
 # reporting the Halo box as already up.
-ready() { if serves_local "$1"; then is_up "$1"; else [[ $(local_state "$1") == up ]]; fi; }
+# With text going through Oracle, KoboldCPP's served health goes through Oracle too: while Oracle
+# is down it would read down and `stack up` would reload a model that is serving, so its own
+# copy is asked instead (TEXT_SERVICE_PLAN.md, likely failure 1).
+ready() {
+  if ! serves_local "$1"; then [[ $(local_state "$1") == up ]]; return; fi
+  if [[ $1 == koboldcpp ]] && via_oracle && ! oracle_answers; then
+    [[ $(local_state koboldcpp) == up ]]; return
+  fi
+  is_up "$1"
+}
 
 # Health of many apps at once, into UP[app]=1/0. In parallel: one sequential pass is
 # 3 s per app that's down, and stack-ui polls this every few seconds.
@@ -1045,6 +1072,7 @@ start_app() {
     # stderr stays visible: start.sh reports a layer fallback or a load failure there,
     # and `stack restart` is what the dashboard streams.
     router)    "$SELF/router/start.sh" >/dev/null ;;
+    oracle)    "$SELF/oracle/start.sh" >/dev/null ;;
     koboldcpp) "$ECO/koboldcpp/start.sh" >/dev/null ;;
     # Canonical recipe lives in the ai-stack checkout, not in the upstream ComfyUI
     # tree (our files would be untracked there). Code is in the image; the checkout
@@ -1133,7 +1161,7 @@ status_json() {
     "$SELF/router/start.sh" --check && cfg=current || cfg=stale
   fi
   {
-    echo "S$US$sw$US$(route_now)$US$(route_is_local && echo local || echo halo)$US$cfg"
+    echo "S$US$sw$US$(text_target)$US$(route_is_local && echo local || echo halo)$US$cfg$US$(via_oracle && route_now)"
     echo "R$US$STACK_VERSION$US$(stack_commit)$US$(stack_modified && echo 1)"
     for a in "${all[@]}"; do
       g=backend
@@ -1154,7 +1182,8 @@ for line in sys.stdin:
     f = line.rstrip("\n").split("\x1f")
     if f[0] == "S":
         out["boot"] = out["switch"] = f[1] or None
-        out["route"] = {"text": f[2], "where": f[3], "router_config": f[4] or None}
+        out["route"] = {"text": f[2], "where": f[3], "router_config": f[4] or None,
+                        "via": (f[5] if len(f) > 5 else "") or None}
     elif f[0] == "R":
         out["release"] = {"version": f[1], "commit": f[2] or None, "modified": f[3] == "1"}
     elif f[0] == "A":
@@ -1177,6 +1206,9 @@ start_one() {
   if [[ $a == postgres && ! -d $PG_STATE ]]; then
     echo "  ${C_RED}✗${C_OFF} postgres is not set up — run: stack install postgres"; return 1
   fi
+  if [[ $a == oracle && ! -d $ORACLE_STATE ]]; then
+    echo "  ${C_RED}✗${C_OFF} oracle is not installed — run: stack install oracle"; return 1
+  fi
   # Reached through the router, so it has to be up first (see BACKENDS).
   if [[ -n ${LOCAL_PROBE[$a]:-} ]] && ! is_up router; then start_one router || return 1; fi
   # A running router keeps the config it started with; recreate it when that has changed
@@ -1185,6 +1217,12 @@ start_one() {
     echo "==> router config changed — recreating it"
     if "$SELF/router/start.sh" >/dev/null; then echo "  ${C_GREEN}✓${C_OFF} router up at http://localhost:${PORT[router]}"; return 0; fi
     echo "  ${C_RED}✗${C_OFF} router did not come back — check: stack logs router"; return 1
+  fi
+  # Oracle's server.py is mounted, not baked in: a changed file (a pull) needs a new container.
+  if [[ $a == oracle ]] && is_up oracle && ! "$SELF/oracle/start.sh" --check; then
+    echo "==> oracle config changed — recreating it"
+    if "$SELF/oracle/start.sh" >/dev/null; then echo "  ${C_GREEN}✓${C_OFF} oracle up"; return 0; fi
+    echo "  ${C_RED}✗${C_OFF} oracle did not come back — check: stack logs oracle"; return 1
   fi
   if ready "$a"; then
     serves_local "$a" && echo "  $a already up (:${PORT[$a]})" || echo "  $a local copy already up"
@@ -1212,7 +1250,7 @@ start_one() {
     local note=""
     [[ "${KIND[$a]}" == proc ]] && note=" ${C_DIM}(pid $(port_pid "${PORT[$a]}"))${C_OFF}"
     if serves_local "$a"; then echo "  ${C_GREEN}✓${C_OFF} $a up at $(app_address "$a")$note"
-    else echo "  ${C_GREEN}✓${C_OFF} $a local copy up ${C_DIM}(text is routed to $(route_now); stack route local serves it)${C_OFF}"; fi
+    else echo "  ${C_GREEN}✓${C_OFF} $a local copy up ${C_DIM}(text is routed to $(text_target); stack route local serves it)${C_OFF}"; fi
   else
     echo "  ${C_RED}✗${C_OFF} $a did not come up — check: stack logs $a"
     [[ "${KIND[$a]}" == container ]] && podman logs --tail 3 "${CNAME[$a]}" 2>&1 | sed "s/^/    ${C_DIM}/;s/\$/${C_OFF}/"
@@ -1260,7 +1298,7 @@ cmd_gpu_release() {
   local m before after i
   m=$(kobold_local_model)
   if [[ $m == inactive ]]; then echo "  koboldcpp: already released ${C_DIM}(stack gpu-restore loads it again)${C_OFF}"; return 0; fi
-  route_is_local || echo "  ${C_DIM}text is routed to $(route_now): this frees the local copy only${C_OFF}"
+  route_is_local || echo "  ${C_DIM}text is routed to $(text_target): this frees the local copy only${C_OFF}"
   before=$(gpu_used_mib)
   echo "==> releasing koboldcpp's GPU memory (${m:-still loading}) …"
   if ! kobold_admin unload_model; then
@@ -1322,8 +1360,30 @@ cmd_gpu_restore() {
 # route.conf is nginx text the router includes; written here and only from fixed values or
 # a validated host name, never from free-form input.
 ROUTE_FILE="$ECO/router/route.conf"
+# route_now is the router's own hop. Once Oracle is installed that is Oracle (D-14), and the
+# engine behind it, the one that matters for "where is text made", is in Oracle's settings:
+# text_target follows it.
 route_now() { grep -oP 'set \$kobold_up \K[^;]+' "$ROUTE_FILE" 2>/dev/null || echo "koboldcpp-local:5001"; }
-route_name() { route_is_local && echo "local" || echo "halo ($(route_now | cut -d: -f1))"; }
+via_oracle() { [[ "$(route_now)" == oracle-local:* ]]; }
+text_target() {
+  if via_oracle; then
+    grep -oP '^ORACLE_KOBOLD_URL=http://\K[A-Za-z0-9.-]+:[0-9]+' "$ORACLE_STATE/oracle.env" 2>/dev/null \
+      || echo "koboldcpp-local:5001"
+  else
+    route_now
+  fi
+}
+route_name() {
+  local n; route_is_local && n=local || n="halo ($(text_target | cut -d: -f1))"
+  via_oracle && n+=" through Oracle"
+  echo "$n"
+}
+# Oracle itself answering, asked inside its container: the router may be the thing being fixed.
+oracle_answers() {
+  [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[oracle]}" 2>/dev/null)" == running ]] \
+    && podman exec "${CNAME[oracle]}" python3 -c 'import urllib.request as u
+u.urlopen("http://127.0.0.1:5001/health", timeout=3)' >/dev/null 2>&1
+}
 halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never sourced
   local v; v=$(grep -oP '^HALO_HOST=\K.*' "$SELF/halo.env" 2>/dev/null | tr -d "\"'" | head -1)
   [[ "$v" =~ ^[A-Za-z0-9.-]+$ ]] && echo "$v"
@@ -1331,14 +1391,24 @@ halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never 
 cmd_route() {
   local t=${1:-} k
   case "$t" in
-    "")    echo "text → $(route_now)"; return 0 ;;
+    "")    echo "text → $(text_target)$(via_oracle && echo " (through Oracle)")"; return 0 ;;
     local) k="koboldcpp-local:5001" ;;
     halo)  local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
            k="$h:5001" ;;
     *)     echo "usage: stack route [local|halo]"; return 1 ;;
   esac
+  oracle_settings "$t" "http://$k" || return 1
+  # Installed, Oracle is the router's hop and picks the engine itself (D-14). If it can't be
+  # started, text goes straight to the engine rather than to a 502.
+  local hop=$k
+  if [[ -d $ORACLE_STATE ]]; then
+    oracle_answers || "$SELF/oracle/start.sh" >/dev/null 2>&1
+    if oracle_answers; then hop="oracle-local:5001"
+    else echo "  ${C_RED}!${C_OFF} Oracle isn't answering, so text goes straight to $k (stack logs oracle; then stack route $t)"; fi
+  fi
+  [[ $hop == "$(route_now)" && -f $ROUTE_FILE ]] && { echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"; return 0; }
   mkdir -p "$(dirname "$ROUTE_FILE")"
-  printf 'set $kobold_up %s;\n' "$k" > "$ROUTE_FILE.tmp" && mv "$ROUTE_FILE.tmp" "$ROUTE_FILE"
+  printf 'set $kobold_up %s;\n' "$hop" > "$ROUTE_FILE.tmp" && mv "$ROUTE_FILE.tmp" "$ROUTE_FILE"
   if podman container exists "${CNAME[router]}" 2>/dev/null \
      && [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[router]}" 2>/dev/null)" == running ]]; then
     podman exec "${CNAME[router]}" nginx -s reload >/dev/null 2>&1 \
@@ -1347,11 +1417,35 @@ cmd_route() {
     # already streaming finish on the old route. Return once the new route is live.
     local i
     for i in $(seq 1 20); do
-      curl -sf -m 1 "http://localhost:${PORT[router]}/__router/route" 2>/dev/null | grep -qF "text $k" && break
+      curl -sf -m 1 "http://localhost:${PORT[router]}/__router/route" 2>/dev/null | grep -qF "text $hop" && break
       sleep 0.25
     done
   fi
-  echo "  ${C_GREEN}✓${C_OFF} text → $k"
+  echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"
+}
+
+# Keep the router's hop in step with Oracle: through it when it is installed and answering,
+# straight to the engine when it isn't (D-10, D-14). `stack up` runs this right after the router
+# and after Oracle, before KoboldCPP is checked through whichever hop that leaves.
+text_route_sync() {
+  local want=0
+  [[ -d $ORACLE_STATE ]] && oracle_answers && want=1
+  if { ((want)) && ! via_oracle; } || { ((!want)) && via_oracle; }; then
+    cmd_route "$(route_is_local && echo local || echo halo)"
+  fi
+}
+
+# Oracle's settings follow the route (TEXT_SERVICE_PLAN.md D-9, D-14): which KoboldCPP it talks
+# to. Only fixed values or a validated host reach the file, as for route.conf. A running Oracle
+# re-reads it at once; it refuses that request from anywhere but its own container.
+oracle_settings() {   # $1 = local|halo, $2 = http://host:port
+  [[ -d $ORACLE_STATE ]] || return 0
+  printf '# Written by stack (stack route). Parsed, never sourced, by oracle/server.py.\nORACLE_ROUTE=%s\nORACLE_KOBOLD_URL=%s\n' \
+    "$1" "$2" > "$ORACLE_STATE/oracle.env.tmp" && mv "$ORACLE_STATE/oracle.env.tmp" "$ORACLE_STATE/oracle.env" || return 1
+  [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[oracle]}" 2>/dev/null)" == running ]] || return 0
+  podman exec "${CNAME[oracle]}" python3 -c 'import urllib.request as u
+u.urlopen(u.Request("http://127.0.0.1:5001/oracle/v1/reload", data=b"", method="POST"), timeout=5)' >/dev/null 2>&1 \
+    || { echo "  ${C_RED}✗${C_OFF} Oracle refused the new settings — check: stack logs oracle"; return 1; }
 }
 
 # Backends `stack up` brings up. The local text model is skipped while text is routed to
@@ -1359,7 +1453,7 @@ cmd_route() {
 # `stack koboldcpp` (or restart) still loads it.
 backend_wanted() {
   if [[ $1 == koboldcpp ]] && ! route_is_local; then
-    echo "  koboldcpp: text is routed to $(route_now) — local copy not loaded ${C_DIM}(stack koboldcpp loads it)${C_OFF}"
+    echo "  koboldcpp: text is routed to $(text_target) — local copy not loaded ${C_DIM}(stack koboldcpp loads it)${C_OFF}"
     return 1
   fi
 }
@@ -1372,6 +1466,10 @@ cmd_up() {
   for a in "${BACKENDS[@]}"; do
     backend_wanted "$a" || continue
     start_one "$a" || failed+=("$a")
+    # Right after Oracle (or after the router, where Oracle isn't installed), so KoboldCPP is
+    # checked through the hop text really takes. Not after the router when Oracle is installed:
+    # it isn't up yet, and text would go direct for a moment and back.
+    [[ $a == oracle || ( $a == router && ! -d $ORACLE_STATE ) ]] && text_route_sync
   done
   ((${#failed[@]} == 0)) && return 0
   echo "  ${C_RED}✗${C_OFF} not up: ${failed[*]}"; return 1
@@ -1496,6 +1594,7 @@ IMG_FORTUNA="$(fortuna_image)"   # :vulkan, :cuda or :rocm — llama.cpp base pi
 IMG_STACKUI="localhost/stackui:latest"
 # Stock nginx, pinned in router/start.sh; read from there so the two can't disagree.
 IMG_ROUTER="$(grep -oP '^IMAGE="\K[^"]+' "$SELF/router/start.sh" 2>/dev/null)"
+IMG_ORACLE="$(grep -oP '^IMAGE="\K[^"]+' "$SELF/oracle/start.sh" 2>/dev/null)"
 
 # ComfyUI custom nodes the frontends depend on. Cloned into the bind-mounted
 # custom_nodes/ state dir, pinned to a commit so a rebuild can't silently pull in
@@ -1665,6 +1764,26 @@ install_router() {
     podman pull -q "$IMG_ROUTER" >/dev/null || { warn "pull failed"; return 1; }
     ok "image pulled"
   fi
+}
+
+# Oracle: a stock image (pulled now, not at a boot that may be offline) and its settings,
+# which start as the current route.
+install_oracle() {
+  step "oracle"
+  if [ -z "$IMG_ORACLE" ]; then
+    warn "no IMAGE= line in $SELF/oracle/start.sh"; return 1
+  elif podman image exists "$IMG_ORACLE"; then
+    ok "image present"
+  else
+    echo "  pulling $IMG_ORACLE …"
+    podman pull -q "$IMG_ORACLE" >/dev/null || { warn "pull failed"; return 1; }
+    ok "image pulled"
+  fi
+  local route=local url="http://koboldcpp-local:5001"
+  route_is_local || { route=halo; url="http://$(text_target)"; }
+  ORACLE_ROUTE=$route ORACLE_KOBOLD_URL=$url ORACLE_STATE="$ORACLE_STATE" "$SELF/oracle/start.sh" --setup >/dev/null \
+    || { warn "could not write $ORACLE_STATE/oracle.env"; return 1; }
+  ok "settings in $ORACLE_STATE/oracle.env — start with: stack oracle (then at every stack up)"
 }
 
 install_koboldcpp() {
@@ -1898,17 +2017,18 @@ install_stackui() {
 
 cmd_install() {
   local t=${1:-all} rc=0
-  case "$t" in all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path) ;;
-    *) echo "unknown install target: $t (all|backends|router|koboldcpp|comfyui|fortuna|postgres|stackui|service|path)"; return 1 ;;
+  case "$t" in all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path) ;;
+    *) echo "unknown install target: $t (all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path)"; return 1 ;;
   esac
   echo "${C_B}ai-stack install${C_OFF} — target: $t   ${C_DIM}(idempotent; weights are never downloaded)${C_OFF}"
   echo "${C_B}Prerequisites${C_OFF}"; check_prereqs || rc=1
   [[ "$t" == all || "$t" == path ]]    && { echo "${C_B}PATH${C_OFF}";    install_path; }
   [[ "$t" == all || "$t" == service ]] && { echo "${C_B}systemd${C_OFF}"; install_service; }
   if [[ "$t" == router ]]; then echo "${C_B}Backends${C_OFF}"; ensure_net; install_router || rc=1; fi
+  if [[ "$t" == oracle ]]; then echo "${C_B}Backends${C_OFF}"; ensure_net; install_oracle || rc=1; fi
   if [[ "$t" == all || "$t" == backends || "$t" == koboldcpp || "$t" == comfyui ]]; then
     echo "${C_B}Backends${C_OFF}"; ensure_net
-    [[ "$t" == all || "$t" == backends ]] && { install_router || rc=1; }
+    [[ "$t" == all || "$t" == backends ]] && { install_router || rc=1; install_oracle || rc=1; }
     [[ "$t" == comfyui   ]] || install_koboldcpp || rc=1
     [[ "$t" == koboldcpp ]] || install_comfyui   || rc=1
   fi
@@ -1956,6 +2076,19 @@ cmd_doctor() {
   esac
   [ -n "$IMG_ROUTER" ] && podman image exists "$IMG_ROUTER" && ok "$IMG_ROUTER" \
     || warn "${IMG_ROUTER:-router image} missing — stack install router"
+  if [[ -d $ORACLE_STATE ]]; then
+    [ -n "$IMG_ORACLE" ] && podman image exists "$IMG_ORACLE" && ok "Oracle's image" \
+      || warn "Oracle's image missing — stack install oracle"
+    if [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[oracle]}" 2>/dev/null)" == running ]] \
+       && ! "$SELF/oracle/start.sh" --check; then
+      warn "Oracle runs an older server.py than this checkout — stack up recreates it"
+    fi
+    local oh; oh=$(curl -sf -m 3 "${HEALTH[oracle]}" 2>/dev/null) \
+      && [[ $oh == *'"engine_up": false'* ]] \
+      && warn "Oracle is up but its engine is not answering ($(grep -oP '^ORACLE_KOBOLD_URL=\K.*' "$ORACLE_STATE/oracle.env" 2>/dev/null))"
+  else
+    warn "Oracle not installed — stack install oracle"
+  fi
   podman network exists "$NET" 2>/dev/null && ok "network $NET" || warn "network $NET missing — stack install"
   if [ ! -x "$ECO/koboldcpp/start.sh" ]; then
     warn "no $ECO/koboldcpp/start.sh — stack install koboldcpp"

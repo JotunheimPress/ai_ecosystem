@@ -131,6 +131,46 @@ def test_kobold_down(monkeypatch):
     assert k["up"] is False and k["selected"] == "x.gguf"
 
 
+CAPS = {"engine": "koboldcpp", "where": "local", "model": "m-q4", "context": 8192,
+        "leaves_machine": False, "engine_up": True, "features": {"grammar": True, "seed": True}}
+
+
+def test_oracle_capabilities(monkeypatch):
+    srv, url = _server({"/__router/oracle/capabilities": CAPS})
+    try:
+        monkeypatch.setattr(backends, "ORACLE", f"{url}/__router/oracle/capabilities")
+        o = backends.oracle()
+    finally:
+        srv.shutdown()
+    assert o == {"up": True, **CAPS}
+
+
+def test_oracle_down_or_not_oracle(monkeypatch):
+    monkeypatch.setattr(backends, "ORACLE", "http://127.0.0.1:9/__router/oracle/capabilities")
+    assert backends.oracle() == {"up": False}
+    srv, url = _server({"/x": {"result": "something else"}})
+    try:
+        monkeypatch.setattr(backends, "ORACLE", f"{url}/x")
+        assert backends.oracle() == {"up": False}
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("apps, asked", [
+    (None, False),
+    ([{"name": "koboldcpp", "up": True}], False),
+    ([{"name": "oracle", "up": False}], False),     # down or absent: the router 502 costs ~2 s
+    ([{"name": "oracle", "up": True}], True),
+])
+def test_snapshot_asks_oracle_only_when_it_is_up(monkeypatch, apps, asked):
+    calls = []
+    for name in ("kobold", "comfy", "fortuna"):
+        monkeypatch.setattr(backends, name, lambda: {"up": False})
+    monkeypatch.setattr(backends, "oracle", lambda: calls.append(1) or {"up": True})
+    snap = backends.snapshot(apps)
+    assert bool(calls) is asked and ("oracle" in snap) is asked
+
+
 @pytest.mark.parametrize("module", ["stack_api.py", "models_api.py"])
 def test_bff_modules_hold_no_state(module):
     """pytincture re-executes BFF modules per call: no module-level containers or calls."""

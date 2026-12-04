@@ -1,0 +1,11 @@
+{
+  "repo": "my-app",
+  "brand": "My App",
+  "description": "What it does, in one line",
+  "port": 7890,
+  "health": "http://127.0.0.1:7890/api/health",
+  "container": "my-app",
+  "start": "run-podman.sh",
+  "build": "run-podman.sh --build-only",
+  "icon": "mdi-puzzle-outline"
+}
