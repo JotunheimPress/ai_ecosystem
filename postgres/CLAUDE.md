@@ -1,4 +1,7 @@
-# Postgres — the shared database
+# Mimir — the shared database (Postgres)
+
+Branded **Mimir** wherever a person reads it (dashboard card, `stack status`); `postgres`,
+`postgres:5432` and `postgres/` stay the names you type and the code uses.
 
 PostgreSQL 18 + pgvector for frontends and services on `ai-net`, as `postgres:5432`. Optional:
 nothing exists until it is set up. Plan and decisions: `POSTGRES_PLAN.md`.

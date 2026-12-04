@@ -1,4 +1,7 @@
-# Backend router
+# Hermes — the backend router
+
+Branded **Hermes** wherever a person reads it (dashboard card, `stack status`); `router`,
+`backend-router` and `router/` stay the names you type and the code uses.
 
 One nginx container in front of every capability the stack provides, so the frontends never
 need to know which copy serves them. Text can also move to the AMD Halo box (`../HALO_PLAN.md`).

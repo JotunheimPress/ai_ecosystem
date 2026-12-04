@@ -62,16 +62,16 @@ _KIND_LABEL = {"ckpt": "checkpoint", "unet": "diffusion model", "lora": "LoRA", 
 
 # What stopping or restarting a backend takes away, named in the confirm dialog.
 _CONFIRM = {
-    ("down", "router"): "Stop the router? Every frontend loses text until it starts again. "
+    ("down", "router"): "Stop Hermes, the router? Every frontend loses text until it starts again. "
                         "The model stays loaded.",
-    ("restart", "router"): "Restart the router? Text is unreachable for a moment, and a reply "
+    ("restart", "router"): "Restart Hermes, the router? Text is unreachable for a moment, and a reply "
                            "streaming right now is cut off. The model stays loaded.",
     ("route_text_halo", ""): "Send text to the Halo box (HALO_HOST in ai-stack/halo.env)? "
                              "Replies already streaming finish here. The local model stays loaded.",
     ("route_text_local", ""): "Serve text from this machine's copy again?",
-    ("down", "postgres"): "Stop the database? Every frontend that keeps its data there stops working "
+    ("down", "postgres"): "Stop Mimir, the database? Every frontend that keeps its data there stops working "
                           "until it starts again. Nothing is deleted.",
-    ("restart", "postgres"): "Restart the database? Frontends that keep their data there lose it for "
+    ("restart", "postgres"): "Restart Mimir, the database? Frontends that keep their data there lose it for "
                              "a moment, and a save running right now can fail.",
     ("down", "frontends"): "Stop every frontend? The infrastructure keeps running.",
     ("gpu_release_text", ""): RELEASE_TEXT_CONFIRM,
@@ -240,10 +240,10 @@ class InfrastructureView(_Cards):
         if r.get("router_config") == "stale":
             rows.append(
                 '<div class="su-banner"><i class="mdi mdi-information-outline"></i>'
-                '<span>The router runs an older config. Restart it (or run <code>stack up</code>) '
+                '<span>Hermes runs an older config. Restart it (or run <code>stack up</code>) '
                 'to apply the current one.</span>'
                 f'<button class="su-btn su-primary" data-act="restart" data-target="router"{dis}>'
-                'Restart router</button></div>')
+                'Restart Hermes</button></div>')
         sub = f'{esc(a.get("desc"))} · :{int(a["port"])}'
         return (f'<div class="su-card su-backend su-router {"up" if a.get("up") else "down"}">'
                 f'{self._head(a, sub)}<div class="su-card-body">{"".join(rows)}</div>'
