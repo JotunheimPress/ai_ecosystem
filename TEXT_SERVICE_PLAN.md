@@ -220,7 +220,7 @@ is its own plan in that app's repo (S-5).
   `bash -n stack` ok; `stack-ui` tests 240 passed, 12 skipped; `oracle/tests` 15 passed. Not run:
   `stack up` here, which would recreate the live router (S-4).
 
-### [ ] S-3: The dashboard shows Oracle
+### [x] S-3: The dashboard shows Oracle
 - Files: `stack-ui/appcode/ui/dashboard.py`, `stack-ui/tests/test_status.py`.
 - Interfaces: an Oracle card in the text group: engine, route, and the capability features from
   `/oracle/v1/capabilities` (grammar, seed, prompt cache, leaves the machine). The KoboldCPP card
@@ -229,6 +229,11 @@ is its own plan in that app's repo (S-5).
   with and without Oracle; a screenshot of the text group.
 - Needs: S-2.
 - Ticket: JotunheimPress/ai_ecosystem#49
+- Done 2026-12-04: `pytest -q tests` in `stack-ui/` → 246 passed, 12 skipped (new: the Oracle
+  adapter, down or not Oracle, and that the snapshot asks Oracle only when it is up); smoke test
+  on the dev server with a scratch `AI_ECOSYSTEM` → 0 console errors, the Oracle card first in
+  the text group, KoboldCPP under its own name. The card's up state (engine, model, features)
+  can only be screenshotted once the live router has the new locations: done in S-4.
 
 ### [ ] S-4: All text goes through Oracle (changes running services: ask first)
 - Files: `stack` (`cmd_route` per D-14; `route_is_local` reads `ORACLE_ROUTE` when Oracle is
@@ -444,4 +449,8 @@ is its own plan in that app's repo (S-5).
   for about a minute; nothing routed to it, and it was removed. Recorded in `oracle/CLAUDE.md`.
 - **To know before merging:** the router template changed (one location), so the first
   `stack up` after this merges recreates the router: text is unreachable for a moment.
+- **D-29 (S-3): the router also serves `/__router/oracle/capabilities`** (read-only), because
+  the dashboard runs on the host network and can't reach ai-net. The dashboard asks it only
+  when the status lists Oracle up, since an absent Oracle costs the router's ~2 s resolver
+  timeout on every poll. (Claude)
 

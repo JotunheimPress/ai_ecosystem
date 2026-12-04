@@ -125,7 +125,7 @@ reg() { local k=$1; PORT[$k]=$2; HEALTH[$k]=$3; DESC[$k]=$4; KIND[$k]=$5; CNAME[
 # HALO_PLAN.md). Health URLs go through the router: they report what frontends get.
 reg router    5001 "http://localhost:5001/__router/health" "Routes every capability to where it runs" container backend-router
 # Oracle publishes no host port; its health is read through the router, like the others'.
-reg oracle    5001 "http://localhost:5001/__router/oracle/health" "Text service: the stack's own text API, in front of the engine" container oracle-local
+reg oracle    5001 "http://localhost:5001/__router/oracle/health" "The stack's own text API, in front of the engine" container oracle-local
 reg koboldcpp 5001 "http://localhost:5001/api/v1/model"  "LLM text generation (KoboldCPP)"          container koboldcpp-local
 reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats" "Image, video and audio generation (ComfyUI)" container comfyui-local
 # Typed decisions (/v1/systemone): JevK5 on llama.cpp. Up = model loaded (fortuna/CLAUDE.md).

@@ -42,6 +42,7 @@ from ui.common import (
 
 _ICONS = {
     "router": "mdi-router-network",
+    "text-service": "mdi-api",
     "text": "mdi-text-box-outline",
     "image-sound": "mdi-image-filter-hdr",
     "decision": "mdi-dice-multiple-outline",
@@ -50,12 +51,13 @@ _ICONS = {
 
 # Capability -> heading, and the stable address frontends use on ai-net.
 _CAPS = {
+    "text-service": ("Text service", ""),
     "text": ("Text", "koboldcpp:5001"),
     "image-sound": ("Image and sound", "comfyui:8188"),
     "decision": ("Decision", "fortuna:8009"),
     "database": ("Database", "postgres:5432"),
 }
-_CAP_ORDER = ["text", "image-sound", "decision", "database"]
+_CAP_ORDER = ["text-service", "text", "image-sound", "decision", "database"]
 
 _KIND_LABEL = {"ckpt": "checkpoint", "unet": "diffusion model", "lora": "LoRA", "vae": "VAE",
                "clip": "text encoder", "control_net": "ControlNet"}
@@ -79,7 +81,7 @@ _CONFIRM = {
 
 
 # What a frontend needs, in the words the Infrastructure cards use.
-_NEEDS = {"text": "text", "image-sound": "image and sound", "decision": "decisions",
+_NEEDS = {"text-service": "text", "text": "text", "image-sound": "image and sound", "decision": "decisions",
           "database": "the database"}
 
 
@@ -259,6 +261,8 @@ class InfrastructureView(_Cards):
         remote = cap == "text" and self._route().get("where") == "halo"
         if cap == "text":
             body = self._kobold_body(a, b.get("kobold") or {}, local, remote)
+        elif cap == "text-service":
+            body = self._oracle_body(a, b.get("oracle") or {})
         elif cap == "image-sound":
             body = self._comfy_body(a, b.get("comfy") or {})
         elif cap == "decision":
@@ -308,6 +312,38 @@ class InfrastructureView(_Cards):
         return ""
 
     # --- adapters, one per capability ----------------------------------------------
+    # What Oracle's capabilities say, in the words a person needs (TEXT_SERVICE_PLAN.md D-13).
+    _FEATURES = (("grammar", "grammar"), ("json_schema", "JSON schema"), ("seed", "seed"),
+                 ("dry", "DRY"), ("xtc", "XTC"), ("prompt_cache", "prompt cache"),
+                 ("raw_completions", "raw prompts"))
+    _ENGINES = {"koboldcpp": "KoboldCPP", "openrouter": "OpenRouter"}
+    _WHERE = {"local": "this machine", "halo": "the Halo box", "openrouter": "OpenRouter"}
+
+    def _oracle_body(self, a: dict, o: dict) -> str:
+        if not a.get("up") or not o.get("up"):
+            return self._kv("Engine", '<span class="su-dim">not running</span>')
+        engine = self._ENGINES.get(o.get("engine"), o.get("engine") or "?")
+        where = self._WHERE.get(o.get("where"), o.get("where") or "?")
+        rows = [self._kv("Engine", f'{esc(engine)} <span class="su-dim">· {esc(where)}</span>')]
+        if o.get("engine_up") and o.get("model"):
+            ctx = o.get("context")
+            rows.append(self._kv("Model", f'<b class="su-model">{esc(o["model"])}</b>'
+                                 + (f' <span class="su-dim">· {int(ctx):,} context</span>'
+                                    if isinstance(ctx, int) else "")))
+        else:
+            rows.append(self._kv("Model", '<span class="su-bad">the engine is not answering</span>'))
+        f = o.get("features") or {}
+        can = [label for key, label in self._FEATURES if f.get(key)]
+        cannot = [label for key, label in self._FEATURES if key in f and not f.get(key)]
+        rows.append(self._kv("Can do", esc(", ".join(can)) or '<span class="su-dim">none listed</span>'))
+        if cannot:
+            rows.append(self._kv("Can't do", f'<span class="su-dim">{esc(", ".join(cannot))}</span>'))
+        if o.get("leaves_machine"):
+            rows.append(self._kv("Privacy", '<span class="su-bad">prompts and replies leave this machine</span>'))
+        if not str(self._route().get("text") or "").startswith("oracle-local"):
+            rows.append(self._kv("Apps", '<span class="su-dim">still reach KoboldCPP directly</span>'))
+        return "".join(rows)
+
     def _kobold_body(self, a: dict, k: dict, local: dict, remote: bool) -> str:
         rows = []
         if remote:
@@ -353,9 +389,9 @@ class InfrastructureView(_Cards):
             rows.append(
                 '<div class="su-banner">'
                 '<i class="mdi mdi-information-outline"></i>'
-                + (f'<span>Selected <b>{esc(sel)}</b> — restart Oracle to load it.</span>'
+                + (f'<span>Selected <b>{esc(sel)}</b> — restart KoboldCPP to load it.</span>'
                    if "model" in (k.get("restart_for") or ["model"]) else
-                   '<span>New context window — restart Oracle to apply it.</span>')
+                   '<span>New context window — restart KoboldCPP to apply it.</span>')
                 + f'<button class="su-btn su-primary" data-act="restart" data-target="{esc(a["name"])}"{self._dis()}>'
                 'Restart</button></div>')
         return "".join(rows)

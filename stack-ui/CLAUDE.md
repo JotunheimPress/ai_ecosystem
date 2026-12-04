@@ -372,7 +372,7 @@ name a file in this app:
 **Selecting does not restart.** A restart drops what's loaded and costs 20–30 s of model
 load; doing that as a side effect of clicking a name is a surprise the UI shouldn't spring.
 The inventory exposes `running` (from KoboldCPP's own API) and `restart_needed`, and the
-UI shows a pending banner (on the dashboard's Oracle card and the Language models screen)
+UI shows a pending banner (on the dashboard's KoboldCPP card and the Language models screen)
 whose button fires the ordinary `restart koboldcpp` action. Selecting from the Language
 models screen *offers* the restart in a confirm dialog; it still never happens by itself.
 
@@ -555,7 +555,7 @@ such container. It reads as KoboldCPP being broken when it is ComfyUI still hold
   acts on between jobs, so a 200 proves nothing: the BFF reads the queue, watches what ComfyUI
   holds, and returns `release` (`vram.release_message`: state, message, kind) for the toast.
 - **The text model can be released too** (`stack gpu-release`, jp-parent#50): "Release VRAM" on
-  the Oracle card and "Release text model VRAM" on the VRAM screen unload KoboldCPP's model inside
+  the KoboldCPP card and "Release text model VRAM" on the VRAM screen unload KoboldCPP's model inside
   its container, after a confirm (every app loses text); "Restore" loads it again. Released,
   `/api/v1/model` names `inactive`: `inventory.kobold()` reports `released` and no running model
   (so no restart banner), and the status JSON's local state is `released`, which the card shows

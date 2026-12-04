@@ -207,7 +207,7 @@ def test_nightly_is_skipped_while_postgres_is_down(stack):
 def test_the_dashboard_has_a_database_card():
     src = (STACK.parent / "stack-ui" / "appcode" / "ui" / "dashboard.py").read_text()
     for line in ('"database": ("Database", "postgres:5432")', '("down", "postgres")', '("restart", "postgres")',
-                 '_CAP_ORDER = ["text", "image-sound", "decision", "database"]'):
+                 '_CAP_ORDER = ["text-service", "text", "image-sound", "decision", "database"]'):
         assert line in src
 
 

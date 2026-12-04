@@ -58,6 +58,11 @@ server {
         set $oracle_up oracle-local:5001;
         proxy_pass http://$oracle_up/health;
     }
+    # What Oracle's engine can do, for the dashboard (it can't reach ai-net). Read-only.
+    location = /__router/oracle/capabilities {
+        set $oracle_up oracle-local:5001;
+        proxy_pass http://$oracle_up/oracle/v1/capabilities;
+    }
     location / { proxy_pass http://$kobold_up; }
 }
 
