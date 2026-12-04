@@ -278,6 +278,12 @@ is its own plan in that app's repo (S-5).
   exist and link the page.
 - Needs: S-4.
 - Ticket: JotunheimPress/ai_ecosystem#44
+- Progress 2026-12-04: `docs/wiki/text-api.md` written; its examples run from a container on
+  ai-net against `oracle:5001` (chat, raw, both streams, grammar + seed twice the same,
+  tokencount, abort mid-stream). Issues opened: Whimsy El-Iguana/companion#162,
+  JotunheimPress/narrative_engine#31, npc_maker JotunheimPress/jp-parent#90 (npc_maker's repo
+  has issues off; the project files them there, `area:npc_maker`). Waiting: Cantinero and
+  world-builder, not yet asked.
 
 ### [ ] S-6: Docs and release for Oracle
 - Files: `docs/wiki/text-routing.md`, `docs/wiki/backends.md`, `docs/wiki/architecture.md`,
