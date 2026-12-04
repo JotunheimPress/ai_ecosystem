@@ -15,6 +15,11 @@ change (as Fortuna is). The plan and its progress: `../TEXT_SERVICE_PLAN.md`.
 Engines: `koboldcpp` (this machine's `koboldcpp-local`, or the Halo box). OpenRouter is planned
 (plan Phase B).
 
+**All text goes through it** once it is installed and answering: the router's text hop is
+`oracle-local:5001` and Oracle's `oracle.env` names the engine (D-14). Apps reach it as
+`koboldcpp:5001`, as before, or `oracle:5001`. Measured on this machine: median time to first
+streamed token 358.7 ms through Oracle against 357.3 ms direct.
+
 ## Structure
 
 | File | What |
@@ -59,5 +64,9 @@ curl localhost:5091/oracle/v1/capabilities
 - **`stack <app>` acts on the real containers whatever `AI_ECOSYSTEM` says**: that variable moves
   the state folders, not the container names. Test start-up with `oracle/start.sh` and the
   `ORACLE_STATE`, `ORACLE_CONTAINER`, `ORACLE_NET` overrides on a scratch network.
+- **`stack up` never reloads the model because Oracle is down**: `ready koboldcpp` asks
+  KoboldCPP's own copy while Oracle doesn't answer, since its served health goes through Oracle.
+- **A crash restarts it in ~7 s** (`--restart=on-failure`; measured with `kill -9` from the host).
+  `podman kill` and `podman stop` count as deliberate stops and are not restarted.
 - **Not Oracle:** KoboldCPP's first reply to a new prompt can differ from its repeats, even at
   temperature 0 with a seed (seen 2026-12-04, direct too). Compare repeats, not first runs.

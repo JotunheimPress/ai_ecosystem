@@ -235,7 +235,7 @@ is its own plan in that app's repo (S-5).
   the text group, KoboldCPP under its own name. The card's up state (engine, model, features)
   can only be screenshotted once the live router has the new locations: done in S-4.
 
-### [ ] S-4: All text goes through Oracle (changes running services: ask first)
+### [x] S-4: All text goes through Oracle (changes running services: ask first)
 - Files: `stack` (`cmd_route` per D-14; `route_is_local` reads `ORACLE_ROUTE` when Oracle is
   installed; `/__router/route` and `status --json` name both hops), `router/router.conf.template`
   (alias `oracle`), `router/start.sh`, `router/CLAUDE.md`, `oracle/CLAUDE.md`.
@@ -252,6 +252,21 @@ is its own plan in that app's repo (S-5).
   `podman exec backend-router nginx -s reload` (direct again, at once); then revert the commit.
 - Needs: S-2.
 - Ticket: JotunheimPress/ai_ecosystem#43
+- Done 2026-12-04, applied on this machine (the user's OK): `stack install oracle`, `stack up`
+  (router recreated, Oracle started, text → koboldcpp-local:5001 through Oracle).
+  - Whimsy, npc_maker and narrative_engine, each with its own client from inside its container:
+    status, context 32768, raw generate, chat, raw and chat streams; Rhapsode's grammar call
+    `YES`, the same with the same seed.
+  - First streamed token, median of 20: 358.7 ms through Oracle, 357.3 ms direct (+1.4 ms).
+  - `stack route local` took effect with nothing restarted (start times unchanged). **`stack
+    route halo` not run:** this machine has no `halo.env`. Its code path is the same as local's
+    apart from the host; check it on the first machine that has one (S-6).
+  - Oracle stopped, then `stack up`: Oracle started, KoboldCPP's start time and model-load log
+    lines unchanged (no reload).
+  - `stack restart oracle`: text back as soon as it returned; a crash (`kill -9`): back in 6.8 s.
+  - Scratch `AI_ECOSYSTEM` with no `oracle/`: `stack route local` wrote `koboldcpp-local:5001`.
+  - Dashboard rebuilt: smoke test 0 console errors; the Oracle card shows KoboldCPP, the model,
+    32,768 context and its features; the router card says "through Oracle".
 
 ### [ ] S-5: Apps are told how to move onto Oracle's API
 - Files: `docs/wiki/text-api.md` (Oracle's API, the capabilities, a before/after for each
@@ -453,4 +468,10 @@ is its own plan in that app's repo (S-5).
   the dashboard runs on the host network and can't reach ai-net. The dashboard asks it only
   when the status lists Oracle up, since an absent Oracle costs the router's ~2 s resolver
   timeout on every poll. (Claude)
-
+- **D-30 (S-4): the `oracle` alias is set in `router/start.sh`** (`--network-alias`), where the
+  other aliases are, not in the template the plan named: aliases are run flags. (Claude)
+- **D-31 (S-4): `stack up` syncs the hop right after Oracle starts** (after the router where
+  Oracle isn't installed), so KoboldCPP is checked through the hop text really takes. (Claude)
+- Observed (S-4): for up to 5 s after Oracle stops, a request waits out the router's 5 s connect
+  timeout (504) because nginx still has the old address; then 502 in ~1.5 s. A crash restarts it
+  in ~7 s. Both only matter while Oracle is down, which `stack up` fixes.

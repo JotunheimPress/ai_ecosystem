@@ -7,8 +7,8 @@ need to know which copy serves them. Text can also move to the AMD Halo box (`..
 
 | Capability | Name on ai-net (alias) | Host port | Forwards to |
 |---|---|---|---|
-| Text | `koboldcpp:5001` | `5001` (BIND) | `$kobold_up` from `route.conf`: `koboldcpp-local:5001` or the Halo box |
-| Oracle's health | (on the text listener) | `5001`: `/__router/oracle/health` | `oracle-local:5001/health` (`../oracle/CLAUDE.md`); the text itself doesn't go through Oracle yet (`../TEXT_SERVICE_PLAN.md` S-4) |
+| Text | `koboldcpp:5001`, and `oracle:5001` | `5001` (BIND) | `$kobold_up` from `route.conf`: `oracle-local:5001` once Oracle is installed and answering (it picks local or Halo itself), else `koboldcpp-local:5001` or the Halo box directly |
+| Oracle's health and capabilities | (on the text listener) | `5001`: `/__router/oracle/health`, `/__router/oracle/capabilities` | `oracle-local:5001` (`../oracle/CLAUDE.md`), for `stack status` and the dashboard |
 | Image and sound | `comfyui:8188` | `HOST_COMFY_PORT` (8188, or 8189 in host.env) | `comfyui-local:8188` |
 | Decision | `fortuna:8009` | `127.0.0.1:8009` | `fortuna-local:8009` |
 
@@ -73,5 +73,11 @@ stack logs router            # errors only (access log is off)
 - **Rollback** (to the per-backend containers): revert the change, then
   `podman rm -f backend-router comfyui-local fortuna-local`, delete `$ECO/router/route.conf`, and
   `stack up`.
+- **With text through Oracle, a stopped Oracle stops text.** For up to 5 s after it stops, nginx
+  still has its old address and a request waits out `proxy_connect_timeout` (504); after that it
+  is a quick 502. `stack up` restarts it and `stack route` sends text straight to the engine
+  when Oracle won't answer (`../TEXT_SERVICE_PLAN.md` D-10). Undo by hand:
+  `printf 'set $kobold_up koboldcpp-local:5001;\n' > $ECO/router/route.conf` and
+  `podman exec backend-router nginx -s reload`.
 - **Anything about "the copy on this GPU" must bypass the router**, because through it the request
   could reach the Halo box instead.
