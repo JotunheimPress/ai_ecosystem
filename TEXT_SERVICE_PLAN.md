@@ -268,7 +268,7 @@ is its own plan in that app's repo (S-5).
   - Dashboard rebuilt: smoke test 0 console errors; the Oracle card shows KoboldCPP, the model,
     32,768 context and its features; the router card says "through Oracle".
 
-### [ ] S-5: Apps are told how to move onto Oracle's API
+### [x] S-5: Apps are told how to move onto Oracle's API
 - Files: `docs/wiki/text-api.md` (Oracle's API, the capabilities, a before/after for each
   KoboldCPP call the apps make today), `docs/wiki/README.md` link.
 - Does (ask first: these are issues in other repos): one issue in each of companion,
@@ -282,8 +282,12 @@ is its own plan in that app's repo (S-5).
   ai-net against `oracle:5001` (chat, raw, both streams, grammar + seed twice the same,
   tokencount, abort mid-stream). Issues opened: Whimsy El-Iguana/companion#162,
   JotunheimPress/narrative_engine#31, npc_maker JotunheimPress/jp-parent#90 (npc_maker's repo
-  has issues off; the project files them there, `area:npc_maker`). Waiting: Cantinero and
-  world-builder, not yet asked.
+  has issues off; the project files them there, `area:npc_maker`).
+- Done 2026-12-04: also Cantinero El-Iguana/companion-assistant#166 and
+  JotunheimPress/world-builder#20; all five link `docs/wiki/text-api.md` and list the app's calls
+  by file. Plus, at the user's request, `templates/frontend/` and `docs/wiki/frontend-template.md`
+  (D-32): built and run on ai-net, health, capabilities and a streamed answer through Oracle, a
+  reader leaving aborts the generation, `podman stop` in 1 s; then removed.
 
 ### [ ] S-6: Docs and release for Oracle
 - Files: `docs/wiki/text-routing.md`, `docs/wiki/backends.md`, `docs/wiki/architecture.md`,
@@ -481,3 +485,11 @@ is its own plan in that app's repo (S-5).
 - Observed (S-4): for up to 5 s after Oracle stops, a request waits out the router's 5 s connect
   timeout (504) because nginx still has the old address; then 502 in ~1.5 s. A crash restarts it
   in ~7 s. Both only matter while Oracle is down, which `stack up` fixes.
+- **D-32 (S-5): a frontend template, `templates/frontend/`** (user), with the wiki page
+  `frontend-template.md`: new frontends start on Oracle's API instead of KoboldCPP's, and its
+  `app/oracle.py` is the client to copy. Standard library only, so it has nothing to keep up to
+  date; a frontend that wants FastAPI adds it. The page's links point at `master`, so they work
+  once PR #46 merges.
+- Observed (S-5): Whimsy, narrative_engine and Cantinero also call KoboldCPP's
+  `/api/extra/txt2img`, which Oracle will not carry to other engines; their issues say to use
+  ComfyUI. world-builder has no `frontend.json` (not a stack frontend yet) but calls KoboldCPP.
