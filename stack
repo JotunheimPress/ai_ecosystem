@@ -1023,7 +1023,7 @@ wait_up() { local a=$1 n=${2:-60} i; for ((i=0;i<n;i++)); do ready "$a" && retur
 
 # Is what the router serves for this app THIS machine's copy? Only text can be routed
 # elsewhere (`stack route halo`); everything else is always served locally.
-route_is_local() { [[ "$(route_now)" == koboldcpp-local:* ]]; }
+route_is_local() { [[ "$(text_target)" == koboldcpp-local:* ]]; }
 serves_local()   { [[ $1 != koboldcpp ]] || route_is_local; }
 
 # This machine's copy of a backend, bypassing the router:
@@ -1045,7 +1045,16 @@ local_state() {
 # "Up" for starting and waiting: the local copy whenever the served address isn't it, so
 # `stack koboldcpp` while text is routed to Halo loads and waits for THIS copy instead of
 # reporting the Halo box as already up.
-ready() { if serves_local "$1"; then is_up "$1"; else [[ $(local_state "$1") == up ]]; fi; }
+# With text going through Oracle, KoboldCPP's served health goes through Oracle too: while Oracle
+# is down it would read down and `stack up` would reload a model that is serving, so its own
+# copy is asked instead (TEXT_SERVICE_PLAN.md, likely failure 1).
+ready() {
+  if ! serves_local "$1"; then [[ $(local_state "$1") == up ]]; return; fi
+  if [[ $1 == koboldcpp ]] && via_oracle && ! oracle_answers; then
+    [[ $(local_state koboldcpp) == up ]]; return
+  fi
+  is_up "$1"
+}
 
 # Health of many apps at once, into UP[app]=1/0. In parallel: one sequential pass is
 # 3 s per app that's down, and stack-ui polls this every few seconds.
@@ -1152,7 +1161,7 @@ status_json() {
     "$SELF/router/start.sh" --check && cfg=current || cfg=stale
   fi
   {
-    echo "S$US$sw$US$(route_now)$US$(route_is_local && echo local || echo halo)$US$cfg"
+    echo "S$US$sw$US$(text_target)$US$(route_is_local && echo local || echo halo)$US$cfg$US$(via_oracle && route_now)"
     echo "R$US$STACK_VERSION$US$(stack_commit)$US$(stack_modified && echo 1)"
     for a in "${all[@]}"; do
       g=backend
@@ -1173,7 +1182,8 @@ for line in sys.stdin:
     f = line.rstrip("\n").split("\x1f")
     if f[0] == "S":
         out["boot"] = out["switch"] = f[1] or None
-        out["route"] = {"text": f[2], "where": f[3], "router_config": f[4] or None}
+        out["route"] = {"text": f[2], "where": f[3], "router_config": f[4] or None,
+                        "via": (f[5] if len(f) > 5 else "") or None}
     elif f[0] == "R":
         out["release"] = {"version": f[1], "commit": f[2] or None, "modified": f[3] == "1"}
     elif f[0] == "A":
@@ -1240,7 +1250,7 @@ start_one() {
     local note=""
     [[ "${KIND[$a]}" == proc ]] && note=" ${C_DIM}(pid $(port_pid "${PORT[$a]}"))${C_OFF}"
     if serves_local "$a"; then echo "  ${C_GREEN}✓${C_OFF} $a up at $(app_address "$a")$note"
-    else echo "  ${C_GREEN}✓${C_OFF} $a local copy up ${C_DIM}(text is routed to $(route_now); stack route local serves it)${C_OFF}"; fi
+    else echo "  ${C_GREEN}✓${C_OFF} $a local copy up ${C_DIM}(text is routed to $(text_target); stack route local serves it)${C_OFF}"; fi
   else
     echo "  ${C_RED}✗${C_OFF} $a did not come up — check: stack logs $a"
     [[ "${KIND[$a]}" == container ]] && podman logs --tail 3 "${CNAME[$a]}" 2>&1 | sed "s/^/    ${C_DIM}/;s/\$/${C_OFF}/"
@@ -1288,7 +1298,7 @@ cmd_gpu_release() {
   local m before after i
   m=$(kobold_local_model)
   if [[ $m == inactive ]]; then echo "  koboldcpp: already released ${C_DIM}(stack gpu-restore loads it again)${C_OFF}"; return 0; fi
-  route_is_local || echo "  ${C_DIM}text is routed to $(route_now): this frees the local copy only${C_OFF}"
+  route_is_local || echo "  ${C_DIM}text is routed to $(text_target): this frees the local copy only${C_OFF}"
   before=$(gpu_used_mib)
   echo "==> releasing koboldcpp's GPU memory (${m:-still loading}) …"
   if ! kobold_admin unload_model; then
@@ -1350,8 +1360,30 @@ cmd_gpu_restore() {
 # route.conf is nginx text the router includes; written here and only from fixed values or
 # a validated host name, never from free-form input.
 ROUTE_FILE="$ECO/router/route.conf"
+# route_now is the router's own hop. Once Oracle is installed that is Oracle (D-14), and the
+# engine behind it, the one that matters for "where is text made", is in Oracle's settings:
+# text_target follows it.
 route_now() { grep -oP 'set \$kobold_up \K[^;]+' "$ROUTE_FILE" 2>/dev/null || echo "koboldcpp-local:5001"; }
-route_name() { route_is_local && echo "local" || echo "halo ($(route_now | cut -d: -f1))"; }
+via_oracle() { [[ "$(route_now)" == oracle-local:* ]]; }
+text_target() {
+  if via_oracle; then
+    grep -oP '^ORACLE_KOBOLD_URL=http://\K[A-Za-z0-9.-]+:[0-9]+' "$ORACLE_STATE/oracle.env" 2>/dev/null \
+      || echo "koboldcpp-local:5001"
+  else
+    route_now
+  fi
+}
+route_name() {
+  local n; route_is_local && n=local || n="halo ($(text_target | cut -d: -f1))"
+  via_oracle && n+=" through Oracle"
+  echo "$n"
+}
+# Oracle itself answering, asked inside its container: the router may be the thing being fixed.
+oracle_answers() {
+  [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[oracle]}" 2>/dev/null)" == running ]] \
+    && podman exec "${CNAME[oracle]}" python3 -c 'import urllib.request as u
+u.urlopen("http://127.0.0.1:5001/health", timeout=3)' >/dev/null 2>&1
+}
 halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never sourced
   local v; v=$(grep -oP '^HALO_HOST=\K.*' "$SELF/halo.env" 2>/dev/null | tr -d "\"'" | head -1)
   [[ "$v" =~ ^[A-Za-z0-9.-]+$ ]] && echo "$v"
@@ -1359,15 +1391,24 @@ halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never 
 cmd_route() {
   local t=${1:-} k
   case "$t" in
-    "")    echo "text → $(route_now)"; return 0 ;;
+    "")    echo "text → $(text_target)$(via_oracle && echo " (through Oracle)")"; return 0 ;;
     local) k="koboldcpp-local:5001" ;;
     halo)  local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
            k="$h:5001" ;;
     *)     echo "usage: stack route [local|halo]"; return 1 ;;
   esac
   oracle_settings "$t" "http://$k" || return 1
+  # Installed, Oracle is the router's hop and picks the engine itself (D-14). If it can't be
+  # started, text goes straight to the engine rather than to a 502.
+  local hop=$k
+  if [[ -d $ORACLE_STATE ]]; then
+    oracle_answers || "$SELF/oracle/start.sh" >/dev/null 2>&1
+    if oracle_answers; then hop="oracle-local:5001"
+    else echo "  ${C_RED}!${C_OFF} Oracle isn't answering, so text goes straight to $k (stack logs oracle; then stack route $t)"; fi
+  fi
+  [[ $hop == "$(route_now)" && -f $ROUTE_FILE ]] && { echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"; return 0; }
   mkdir -p "$(dirname "$ROUTE_FILE")"
-  printf 'set $kobold_up %s;\n' "$k" > "$ROUTE_FILE.tmp" && mv "$ROUTE_FILE.tmp" "$ROUTE_FILE"
+  printf 'set $kobold_up %s;\n' "$hop" > "$ROUTE_FILE.tmp" && mv "$ROUTE_FILE.tmp" "$ROUTE_FILE"
   if podman container exists "${CNAME[router]}" 2>/dev/null \
      && [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[router]}" 2>/dev/null)" == running ]]; then
     podman exec "${CNAME[router]}" nginx -s reload >/dev/null 2>&1 \
@@ -1376,11 +1417,22 @@ cmd_route() {
     # already streaming finish on the old route. Return once the new route is live.
     local i
     for i in $(seq 1 20); do
-      curl -sf -m 1 "http://localhost:${PORT[router]}/__router/route" 2>/dev/null | grep -qF "text $k" && break
+      curl -sf -m 1 "http://localhost:${PORT[router]}/__router/route" 2>/dev/null | grep -qF "text $hop" && break
       sleep 0.25
     done
   fi
-  echo "  ${C_GREEN}✓${C_OFF} text → $k"
+  echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"
+}
+
+# Keep the router's hop in step with Oracle: through it when it is installed and answering,
+# straight to the engine when it isn't (D-10, D-14). `stack up` runs this right after the router
+# and after Oracle, before KoboldCPP is checked through whichever hop that leaves.
+text_route_sync() {
+  local want=0
+  [[ -d $ORACLE_STATE ]] && oracle_answers && want=1
+  if { ((want)) && ! via_oracle; } || { ((!want)) && via_oracle; }; then
+    cmd_route "$(route_is_local && echo local || echo halo)"
+  fi
 }
 
 # Oracle's settings follow the route (TEXT_SERVICE_PLAN.md D-9, D-14): which KoboldCPP it talks
@@ -1401,7 +1453,7 @@ u.urlopen(u.Request("http://127.0.0.1:5001/oracle/v1/reload", data=b"", method="
 # `stack koboldcpp` (or restart) still loads it.
 backend_wanted() {
   if [[ $1 == koboldcpp ]] && ! route_is_local; then
-    echo "  koboldcpp: text is routed to $(route_now) — local copy not loaded ${C_DIM}(stack koboldcpp loads it)${C_OFF}"
+    echo "  koboldcpp: text is routed to $(text_target) — local copy not loaded ${C_DIM}(stack koboldcpp loads it)${C_OFF}"
     return 1
   fi
 }
@@ -1414,6 +1466,10 @@ cmd_up() {
   for a in "${BACKENDS[@]}"; do
     backend_wanted "$a" || continue
     start_one "$a" || failed+=("$a")
+    # Right after Oracle (or after the router, where Oracle isn't installed), so KoboldCPP is
+    # checked through the hop text really takes. Not after the router when Oracle is installed:
+    # it isn't up yet, and text would go direct for a moment and back.
+    [[ $a == oracle || ( $a == router && ! -d $ORACLE_STATE ) ]] && text_route_sync
   done
   ((${#failed[@]} == 0)) && return 0
   echo "  ${C_RED}✗${C_OFF} not up: ${failed[*]}"; return 1
@@ -1724,7 +1780,7 @@ install_oracle() {
     ok "image pulled"
   fi
   local route=local url="http://koboldcpp-local:5001"
-  route_is_local || { route=halo; url="http://$(route_now)"; }
+  route_is_local || { route=halo; url="http://$(text_target)"; }
   ORACLE_ROUTE=$route ORACLE_KOBOLD_URL=$url ORACLE_STATE="$ORACLE_STATE" "$SELF/oracle/start.sh" --setup >/dev/null \
     || { warn "could not write $ORACLE_STATE/oracle.env"; return 1; }
   ok "settings in $ORACLE_STATE/oracle.env — start with: stack oracle (then at every stack up)"

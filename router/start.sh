@@ -37,6 +37,8 @@ RUN_ARGS=(
     --network-alias koboldcpp
     --network-alias comfyui
     --network-alias fortuna
+    # Oracle's own API (TEXT_SERVICE_PLAN.md) at an address of its own name; the same listener.
+    --network-alias oracle
     -p "$(publish 5001 5001)"
     -p "$(publish "${HOST_COMFY_PORT}" 8188)"
     -p "127.0.0.1:8009:8009"

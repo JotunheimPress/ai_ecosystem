@@ -71,6 +71,11 @@ _CONFIRM = {
     ("route_text_halo", ""): "Send text to the Halo box (HALO_HOST in ai-stack/halo.env)? "
                              "Replies already streaming finish here. The local model stays loaded.",
     ("route_text_local", ""): "Serve text from this machine's copy again?",
+    ("down", "oracle"): "Stop Oracle? While text goes through it, every frontend loses text until it "
+                        "starts again (stack route then sends text straight to the model). "
+                        "The model stays loaded.",
+    ("restart", "oracle"): "Restart Oracle? Text is unreachable for a moment, and a reply streaming "
+                           "right now is cut off. The model stays loaded.",
     ("down", "postgres"): "Stop the database? Every frontend that keeps its data there stops working "
                           "until it starts again. Nothing is deleted.",
     ("restart", "postgres"): "Restart the database? Frontends that keep their data there lose it for "
@@ -236,7 +241,8 @@ class InfrastructureView(_Cards):
             switch = (f'<button class="su-btn" data-act="route_text_local"{dis} '
                       'title="stack route local">'
                       '<i class="mdi mdi-swap-horizontal"></i>Serve text locally</button>')
-        rows = [self._kv("Text", f'served by {served} <span class="su-dim">· {esc(target)}</span>')]
+        via = " through Oracle" if str(r.get("via") or "").startswith("oracle-local") else ""
+        rows = [self._kv("Text", f'served by {served}{via} <span class="su-dim">· {esc(target)}</span>')]
         rows.append(self._kv("Image and sound", 'this machine\'s copy <span class="su-dim">· comfyui-local:8188</span>'))
         rows.append(self._kv("Decision", 'this machine\'s copy <span class="su-dim">· fortuna-local:8009</span>'))
         if r.get("router_config") == "stale":
@@ -340,7 +346,7 @@ class InfrastructureView(_Cards):
             rows.append(self._kv("Can't do", f'<span class="su-dim">{esc(", ".join(cannot))}</span>'))
         if o.get("leaves_machine"):
             rows.append(self._kv("Privacy", '<span class="su-bad">prompts and replies leave this machine</span>'))
-        if not str(self._route().get("text") or "").startswith("oracle-local"):
+        if not str(self._route().get("via") or "").startswith("oracle-local"):
             rows.append(self._kv("Apps", '<span class="su-dim">still reach KoboldCPP directly</span>'))
         return "".join(rows)
 
