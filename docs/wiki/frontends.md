@@ -42,8 +42,23 @@ stack frontend add <git URL>      # any other frontend: see "Any other frontend"
   on the frontend's card and a count beside *Installed apps*. `STACK_UPDATE_CHECK=off` turns it
   off. A private repo is checked with its saved token (below); without one the dashboard can't
   check it, since it has no git login of its own.
-- `remove` won't delete a folder holding anything git doesn't: saved data, local changes or
-  unpushed commits. It lists them; move what you want to keep and delete the folder yourself.
+- `remove` deletes the frontend's folder with its data. Anything git can't bring back (saved
+  data, local changes, unpushed commits) is listed first and asked about; without a terminal it
+  needs `--yes`. Your files in the user data root (below) are kept.
+
+### Your files: `~/jotunheimPress`
+
+What you make in a frontend, export from it, or open in another program goes in one folder
+in your home, the **user data root**: `~/jotunheimPress/<frontend>/<project>/`. A World Builder
+scene, for example, is a Godot project there that you open in the Godot editor. The stack creates
+the folder and tells every frontend where it is, whether you start the frontend from a terminal or
+the dashboard; each frontend's card on the dashboard shows its folder once it has saved
+something. Removing a frontend never deletes its files there.
+
+To keep them somewhere else, set `USER_ROOT=/path/to/folder` in `ai-stack/host.env` (or
+`JOTUNHEIM_USER_ROOT` in the environment), then `stack install stackui` so the dashboard uses it
+too. `stack doctor` shows where it is. The stack refuses `/`, your home folder itself, system
+folders, and the ecosystem folder or a repo in it, since every frontend can read and write there.
 
 **Any other frontend** installs from its git URL, the same way as an official one: newest
 release, checked, built. Nobody reviewed it, so `add` shows what it is and what it will run, and
@@ -125,6 +140,27 @@ From inside a frontend's container (on `ai-net`): text `http://oracle:5001` (the
 These names belong to the router, so they keep working when text moves to another machine. Text
 goes through [Oracle's text API](text-api.md); a new frontend starts from the
 [frontend template](frontend-template.md).
+
+### The user data root
+
+The user's own files go under `$JOTUNHEIM_USER_ROOT/<repo>/<project>/`
+([Your files](#your-files-jotunheimpress); the JotunheimPress convention,
+`jp-parent/docs/design-user-data-root.md`). `stack` passes the root's host path to your start
+script and to its `build` as `JOTUNHEIM_USER_ROOT`, and creates the root. Mount it and pass the
+path inside the container:
+
+```bash
+ROOT="${JOTUNHEIM_USER_ROOT:-$HOME/jotunheimPress}"; mkdir -p "$ROOT"   # by hand: ~/jotunheimPress
+podman run … -v "$ROOT:/root/jotunheimPress:z" -e JOTUNHEIM_USER_ROOT=/root/jotunheimPress …
+```
+
+- Create `<repo>/` when you first save, not at startup, and never delete the user's files as
+  housekeeping.
+- The app's own state (indexes, caches, settings) stays in `data/`.
+- Never another `$HOME` path in a start script: from the dashboard `$HOME` is `/tmp/home`, and
+  podman can't mount what isn't there. A start script that fails shows its error in
+  `stack <repo>` and on the dashboard.
+- Nothing large (models) in the root: `:z` relabels it on every start.
 
 ### The shared database
 
