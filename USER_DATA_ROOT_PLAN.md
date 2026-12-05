@@ -101,13 +101,14 @@ already follows.
 - Ticket: #61
 - Done 2026-12-05: pytest tests/test_frontend_start.py → 4 passed; full suite 274 passed, 12 skipped
 
-### [ ] S-3: Remove leaves the user's files and says so
+### [x] S-3: Remove leaves the user's files and says so
 - Files: `stack` (`frontend_remove`), tests.
 - Values: D-5.
 - Check: pytest: after remove, the repo folder is gone and `<root>/<repo>/x` is still there,
   and the output has the "kept" line.
 - Needs: S-1.
 - Ticket: #62
+- Done 2026-12-05: pytest tests -k remove → 10 passed (2 new); full suite 276 passed, 12 skipped
 
 ### [ ] S-4: The dashboard mounts the root and each card shows the app's folder (recreates the dashboard: ask first)
 - Files: `stack-ui/run-podman.sh`, `stack-ui/appcode/ui/dashboard.py` (`_card`, `:726`),

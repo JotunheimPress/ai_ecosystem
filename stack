@@ -960,6 +960,10 @@ frontend_remove() {
   fi
   rm -rf "${dir:?}"
   echo "${C_GREEN}removed $name${C_OFF} ($dir)"
+  # What it saved in the user data root is the user's (jp-parent design-user-data-root.md).
+  if [[ -n "$HOST_USER_ROOT" && -d "$HOST_USER_ROOT/$name" ]]; then
+    echo "  its files in $HOST_USER_ROOT/$name are kept"
+  fi
   # Its data on the shared database is not in its folder, and is never dropped from here.
   local owner="${name,,}"; owner="${owner//[-.]/_}"
   if [[ -f $PG_STATE/clients/$owner.env ]]; then
