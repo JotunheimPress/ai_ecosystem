@@ -73,6 +73,8 @@ already follows.
 - **Q-1 (Bill):** World Builder's `scene_check` mount is development-only now. S-6's PR mounts
   it only when `SCENE_CHECK_DIR` is set or `~/scene_check` exists, and says so; Bill can drop it
   instead when he reviews.
+- **Q-2 (Bill):** S-7's dashboard half needs world-builder#27 in a release: the installed v0.3.0
+  still mounts `~/scene_check` unconditionally and can't start where it is missing.
 
 ## Steps
 
@@ -135,12 +137,13 @@ already follows.
 - Ticket: #64
 - Done 2026-12-05: the template copied to a scratch ecosystem and started with this branch's `stack` came up on :7890 with `JOTUNHEIM_USER_ROOT=/root/jotunheimPress`; a file written there appeared under `<root>/my-app/` on the host and in `files`; container and image removed. `docs/publish-wiki.sh --out` built 17 pages; the new anchors resolve.
 
-### [ ] S-6: World Builder creates the root before mounting it (a PR in its repo, for Bill)
+### [x] S-6: World Builder creates the root before mounting it (a PR in its repo, for Bill)
 - Files (world-builder): `run-podman.sh`: `mkdir -p` the root; the `scene_check` mount per Q-1.
 - Check: `./run-podman.sh` by hand on a machine without `~/jotunheimPress` comes up at :7880;
   with S-2 built, `stack world-builder` does too.
 - Needs: nothing (Q-1 is settled in review).
 - Ticket: #65
+- Done 2026-12-05: JotunheimPress/world-builder#27 opened for Bill. Its `run-podman.sh` run by hand with neither `~/jotunheimPress` nor `~/scene_check` created the root and came up on :7880 (302), with no scene_check mount; container removed.
 
 ### [ ] S-7: World Builder runs here from the terminal and the dashboard (changes running services: ask first)
 - Check: `stack world-builder` comes up and `~/jotunheimPress` now exists; with S-4 installed,
@@ -150,6 +153,13 @@ already follows.
 - Needs: S-2, S-4; S-6 merged and installed (`stack frontend update world-builder`), or tried on
   its branch.
 - Ticket: #66
+- Terminal half done 2026-12-05: this branch's `stack world-builder` against world-builder#27's
+  script (a scratch ecosystem linking to its clone) came up on :7880 with `~/jotunheimPress`
+  created and mounted, `JOTUNHEIM_USER_ROOT=/root/jotunheimPress`, no scene_check. Against the
+  installed v0.3.0 it now fails at once with `Error: statfs /home/oldmangan/scene_check: no
+  such file or directory` shown (before: "did not come up"). Left: install the dashboard from
+  master (D-16), and World Builder with #27 (a release from Bill, or `stack frontend update`
+  once it is tagged), then Start on its card.
 
 ## Likely failures
 
