@@ -88,6 +88,7 @@ already follows.
   the env and `host.env` overrides in that order, each refused class; the full suite still
   passes.
 - Needs: nothing.
+- Ticket: #60
 
 ### [ ] S-2: Frontends start and build with the root, and a failed start says why
 - Files: `stack` (`start_app`, `start_one`, `frontend_build`), tests.
@@ -96,6 +97,7 @@ already follows.
   the variable arrives at start and build; the root exists afterwards and `<root>/<repo>`
   doesn't; the script's stderr appears in `stack <repo>`'s output.
 - Needs: S-1.
+- Ticket: #61
 
 ### [ ] S-3: Remove leaves the user's files and says so
 - Files: `stack` (`frontend_remove`), tests.
@@ -103,6 +105,7 @@ already follows.
 - Check: pytest: after remove, the repo folder is gone and `<root>/<repo>/x` is still there,
   and the output has the "kept" line.
 - Needs: S-1.
+- Ticket: #62
 
 ### [ ] S-4: The dashboard mounts the root and each card shows the app's folder (recreates the dashboard: ask first)
 - Files: `stack-ui/run-podman.sh`, `stack-ui/appcode/ui/dashboard.py` (`_card`, `:726`),
@@ -115,6 +118,7 @@ already follows.
   Installing (`stack install stackui`) recreates the running dashboard: ask first; undo is
   installing the previous master.
 - Needs: S-1.
+- Ticket: #63
 
 ### [ ] S-5: The template and the docs teach it
 - Files: `templates/frontend/run-podman.sh` (D-7), `docs/wiki/frontend-template.md` (rule 5: the
@@ -124,12 +128,14 @@ already follows.
 - Check: the template frontend, copied and started with `stack`, writes a file that appears
   under `<root>/<its repo>/`; `docs/publish-wiki.sh --dry-run` builds without broken links.
 - Needs: S-2.
+- Ticket: #64
 
 ### [ ] S-6: World Builder creates the root before mounting it (a PR in its repo, for Bill)
 - Files (world-builder): `run-podman.sh`: `mkdir -p` the root; the `scene_check` mount per Q-1.
 - Check: `./run-podman.sh` by hand on a machine without `~/jotunheimPress` comes up at :7880;
   with S-2 built, `stack world-builder` does too.
 - Needs: nothing (Q-1 is settled in review).
+- Ticket: #65
 
 ### [ ] S-7: World Builder runs here from the terminal and the dashboard (changes running services: ask first)
 - Check: `stack world-builder` comes up and `~/jotunheimPress` now exists; with S-4 installed,
@@ -138,6 +144,7 @@ already follows.
   Undo: `stack down world-builder`; the empty root can be deleted.
 - Needs: S-2, S-4; S-6 merged and installed (`stack frontend update world-builder`), or tried on
   its branch.
+- Ticket: #66
 
 ## Likely failures
 
@@ -165,4 +172,3 @@ already follows.
 - Migrating `~/scene_check`: development-only (Q-1).
 
 ## Decided while building
-
