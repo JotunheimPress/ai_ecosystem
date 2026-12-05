@@ -64,11 +64,13 @@ def env(tmp_path):
 
     write_catalog()
 
-    def run(*args, check=True):
+    def run(*args, check=True, allow_file=False, extra=None):
+        # allow_file: let git fetch the tests' file:// submodules, which it refuses by default.
         out = subprocess.run(
             [str(STACK), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL,
             env={**os.environ, "AI_ECOSYSTEM": str(eco), "STACK_CATALOG": str(catalog),
-                 "STACK_GPU": "none", "PATH": f"{bin_}:{os.environ['PATH']}"})
+                 "STACK_GPU": "none", "PATH": f"{bin_}:{os.environ['PATH']}",
+                 **({"GIT_ALLOW_PROTOCOL": "file"} if allow_file else {}), **(extra or {})})
         if check:
             assert out.returncode == 0, out.stdout + out.stderr
         return out
@@ -151,6 +153,62 @@ def test_update_fast_forwards_a_working_clone(env):
     _git(env["origin"], "commit", "-qm", "three", "--allow-empty")
     out = env["run"]("frontend", "update", "demo").stdout
     assert "pull --ff-only (main)" in out and "now at" in out
+
+
+def _with_submodule(env, tmp_path, *, pin_tip=True):
+    """The origin's next release (v0.12.0) vendors lib/vendored as a git submodule; with
+    pin_tip=False the submodule moves on after the pin, so the pinned commit is no branch tip."""
+    sub = tmp_path / "src" / "vendored"
+    sub.mkdir(parents=True)
+    _git(sub, "init", "-q", "-b", "main")
+    (sub / "asset.txt").write_text("pinned\n")
+    _git(sub, "add", "-A")
+    _git(sub, "commit", "-qm", "pinned")
+    _git(env["origin"], "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+         f"file://{sub}", "lib/vendored")
+    _git(env["origin"], "commit", "-qm", "vendor it")
+    _git(env["origin"], "tag", "v0.12.0")
+    if not pin_tip:
+        (sub / "asset.txt").write_text("newer\n")
+        _git(sub, "commit", "-qam", "newer")
+    return sub
+
+
+def test_add_fetches_the_submodules_the_release_pins(env, tmp_path):
+    _with_submodule(env, tmp_path)
+    out = env["run"]("frontend", "add", "demo", allow_file=True).stdout
+    assert "release v0.12.0" in out and "fetching its submodules" in out and "installed demo" in out
+    assert (env["eco"] / "demo" / "lib" / "vendored" / "asset.txt").read_text() == "pinned\n"
+
+
+def test_add_fetches_a_pinned_commit_that_is_not_a_branch_tip(env, tmp_path):
+    """Git's protocol v0, like servers without uploadpack.allowReachableSHA1InWant, won't
+    send such a commit shallowly: the full fetch gets it."""
+    _with_submodule(env, tmp_path, pin_tip=False)
+    out = env["run"]("frontend", "add", "demo", allow_file=True,
+                     extra={"GIT_CONFIG_PARAMETERS": "'protocol.version'='0'"}).stdout
+    assert "fetching their full history" in out and "installed demo" in out
+    assert (env["eco"] / "demo" / "lib" / "vendored" / "asset.txt").read_text() == "pinned\n"
+
+
+def test_add_without_its_submodules_installs_nothing(env, tmp_path):
+    """git refuses file:// submodules by default: the same failure as an unreachable one."""
+    _with_submodule(env, tmp_path)
+    out = env["run"]("frontend", "add", "demo", check=False)
+    assert out.returncode != 0 and "couldn't fetch its submodules" in out.stdout
+    assert not (env["eco"] / "demo").exists() and not (env["eco"] / ".frontend-install").exists()
+
+
+def test_update_fetches_submodules_an_older_install_never_got(env, tmp_path):
+    _with_submodule(env, tmp_path)
+    dest = env["eco"] / "demo"
+    subprocess.run(["git", "clone", "-q", str(env["origin"]), str(dest)], check=True)
+    _git(dest, "-c", "advice.detachedHead=false", "checkout", "-q", "v0.12.0")
+    out = env["run"]("frontend", "update", "demo", allow_file=True).stdout
+    assert "fetched its missing submodules" in out
+    assert (dest / "lib" / "vendored" / "asset.txt").read_text() == "pinned\n"
+    assert (dest / "built.log").read_text().split() == ["--quiet", "v0.12.0"]
+    assert "up to date" in env["run"]("frontend", "update", "demo", allow_file=True).stdout
 
 
 def _caches(dest):

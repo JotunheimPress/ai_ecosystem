@@ -35,6 +35,9 @@ releases*).
 
 ### Fixed
 
+- Installing a frontend fetches its git submodules. World Builder vendors drawio as one, so its
+  image build failed after Install. `stack frontend update` fetches them for an install made
+  before this fix, and rebuilds it.
 - `stack version` exits 0. It exited 1 whenever `--check` wasn't given, so a script testing it saw a failure.
 
 ## 1.7.0 — 2026-12-04

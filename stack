@@ -631,6 +631,37 @@ latest_tag() {
     | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 | sed 's/^./v&/'
 }
 
+# A frontend's git submodules, at the commits its checkout pins (World Builder vendors drawio
+# this way; a plain clone leaves the folder empty and the image build fails). Shallow first,
+# since a vendored project's history can be large; servers that won't send a pinned commit
+# that isn't a branch tip shallowly get a full fetch instead. Git's own protocol policy
+# applies to the submodule URLs (no ext::, no file:// unless allowed). URL picks the token,
+# as for the clone.
+frontend_submodules() {
+  local dir=$1 url=$2
+  [[ -f "$dir/.gitmodules" ]] || return 0
+  echo "==> fetching its submodules"
+  GIT_TERMINAL_PROMPT=0 with_git_credentials "$url" \
+    git -C "$dir" submodule update -q --init --recursive --depth 1 2>/dev/null && return 0
+  echo "  a shallow fetch didn't get the pinned commits: fetching their full history"
+  # The failed attempt left shallow copies, which a plain update would only fetch shallowly
+  # again: unshallow them first.
+  local modules shallow
+  modules="$(git -C "$dir" rev-parse --absolute-git-dir)/modules"
+  while IFS= read -r shallow; do
+    GIT_TERMINAL_PROMPT=0 with_git_credentials "$url" \
+      git --git-dir="${shallow%/shallow}" fetch -q --unshallow || return 1
+  done < <(find "$modules" -name shallow -type f 2>/dev/null)
+  GIT_TERMINAL_PROMPT=0 with_git_credentials "$url" \
+    git -C "$dir" submodule update -q --init --recursive
+}
+
+# True when a clone has a submodule that was never fetched (an install from before
+# frontend_submodules, or a hand-made clone without --recurse-submodules).
+submodules_missing() {
+  [[ -f "$1/.gitmodules" ]] && git -C "$1" submodule status --recursive 2>/dev/null | grep -q '^-'
+}
+
 # Runs a frontend's optional build (its frontend.json "build"), from inside its repo.
 frontend_build() {
   local dir=$1 build=$2
@@ -820,6 +851,11 @@ frontend_add() {
       fi
     fi
   fi
+  # After the checks and the confirm: a vendored submodule can be a large download.
+  if ! frontend_submodules "$stage/$name" "$url"; then
+    rm -rf "${stage:?}/$name"; rmdir "$stage" 2>/dev/null
+    echo "not installed: couldn't fetch its submodules (offline, or one is private)"; return 1
+  fi
   mv "$stage/$name" "$ECO/$name"; rmdir "$stage" 2>/dev/null
   echo "  ${C_GREEN}✓${C_OFF} cloned into $ECO/$name"
   frontend_build "$ECO/$name" "$build" || { echo "${C_RED}the build failed${C_OFF}: it's installed; fix and run stack frontend update $name"; return 1; }
@@ -848,10 +884,22 @@ frontend_update() {
     tag="$(latest_tag "$dir")"
     [[ -n "$tag" ]] && git -C "$dir" -c advice.detachedHead=false checkout -q "$tag"
   fi
-  if [[ "$(git -C "$dir" rev-parse HEAD)" == "$before" ]]; then
+  # Submodules follow the new pins; an install whose submodules were never fetched gets them
+  # (and a build) even with nothing newer.
+  local moved="" missing=""
+  [[ "$(git -C "$dir" rev-parse HEAD)" != "$before" ]] && moved=1
+  submodules_missing "$dir" && missing=1
+  if [[ -z "$moved" && -z "$missing" ]]; then
     echo "${C_GREEN}✓${C_OFF} $name is up to date ($(git -C "$dir" describe --tags --always))"; return 0
   fi
-  echo "  now at $(git -C "$dir" describe --tags --always)"
+  if ! frontend_submodules "$dir" "$(git -C "$dir" remote get-url origin 2>/dev/null)"; then
+    echo "couldn't fetch $name's submodules (offline, or one is private)"; return 1
+  fi
+  if [[ -n "$moved" ]]; then
+    echo "  now at $(git -C "$dir" describe --tags --always)"
+  else
+    echo "  fetched its missing submodules ($(git -C "$dir" describe --tags --always))"
+  fi
   build="$(frontend_manifests json | python3 -c 'import json,sys; n=sys.argv[1]; print(next((f.get("build") or "" for f in json.load(sys.stdin)["frontends"] if f["repo"]==n), ""))' "$name")"
   frontend_build "$dir" "$build" || return 1
   is_up "$name" && echo "  it's running: stack restart $name to use the new version"

@@ -209,8 +209,11 @@ its repo was private, back since 2026-12-05 once public under MIT). Adding one i
   not by whoever asks; the dashboard's Install buttons send only names. Clones into
   `$ECO/.frontend-install/` (dot-folders aren't discovered), checks out the newest `vX.Y.Z` tag
   (else the default branch), validates the clone's `frontend.json` with `frontend_manifests` and
-  requires its port, https_port and container to equal the entry, then moves it into place and
-  runs its `build`. Any failure removes the staged clone. No terminal → `GIT_TERMINAL_PROMPT=0`,
+  requires its port, https_port and container to equal the entry, fetches its **git submodules**
+  (`frontend_submodules`: `--depth 1` at the pinned commits, else unshallowed and fetched in
+  full; git's protocol policy applies to their URLs; since 2026-12-05, after World Builder's
+  vendored drawio arrived as an empty folder and its image build failed), then moves it into
+  place and runs its `build`. Any failure removes the staged clone. No terminal → `GIT_TERMINAL_PROMPT=0`,
   so a private repo fails instead of waiting for a password.
 - `stack frontend add URL [--yes]` (since 1.5.0): **any** frontend's git repo, a *custom*
   install. A URL is any argument with `/` or `:` (a name holds neither); `frontend_catalog
@@ -250,8 +253,9 @@ its repo was private, back since 2026-12-05 once public under MIT). Adding one i
   terminal it also asks for a token (hidden, Enter skips), saves it and clones once more.
   `GIT_TERMINAL_PROMPT=0` always, so git's own password prompt never appears.
 - `stack frontend update NAME`: refuses with uncommitted changes; on a branch (a clone someone
-  works in) `git pull --ff-only`, at a tag (installed from the list) the newest tag; rebuilds if
-  HEAD moved, and says to `stack restart` it if it's running. Works on any installed frontend.
+  works in) `git pull --ff-only`, at a tag (installed from the list) the newest tag; updates the
+  submodules to the new pins and rebuilds if HEAD moved, or fetches them and rebuilds when a
+  submodule was never fetched (an older install), and says to `stack restart` it if it's running. Works on any installed frontend.
 - `stack frontend remove NAME [--yes]`: **removes it completely** (since 2026-11-26; it used to
   refuse a folder with user data): stops it, removes its container and its image (the
   container's, else the start script's `IMAGE=` line, so a never-started one goes too; an image
