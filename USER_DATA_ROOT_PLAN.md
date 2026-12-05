@@ -91,7 +91,7 @@ already follows.
 - Ticket: #60
 - Done 2026-12-05: pytest tests/test_user_root.py → 17 passed; full suite 270 passed, 12 skipped
 
-### [ ] S-2: Frontends start and build with the root, and a failed start says why
+### [x] S-2: Frontends start and build with the root, and a failed start says why
 - Files: `stack` (`start_app`, `start_one`, `frontend_build`), tests.
 - Values: D-3, D-6.
 - Check: pytest with a fake start script that records its environment and exits 1 on demand:
@@ -99,6 +99,7 @@ already follows.
   doesn't; the script's stderr appears in `stack <repo>`'s output.
 - Needs: S-1.
 - Ticket: #61
+- Done 2026-12-05: pytest tests/test_frontend_start.py → 4 passed; full suite 274 passed, 12 skipped
 
 ### [ ] S-3: Remove leaves the user's files and says so
 - Files: `stack` (`frontend_remove`), tests.
@@ -186,3 +187,7 @@ already follows.
 - **D-12: Tests never touch the real root.** `stack-ui/tests/conftest.py` sets
   `JOTUNHEIM_USER_ROOT` to a scratch folder for every test, since starting a frontend creates
   the root. (Claude)
+- **D-13: A frontend whose start script fails isn't waited for.** `start_one` reports it and
+  returns at once instead of polling health for 30 s; backends keep the health wait, since
+  their scripts' exit codes never meant that. Cost if wrong: a frontend whose script exits
+  non-zero but comes up anyway reads as failed; its author should fix the exit code. (Claude)

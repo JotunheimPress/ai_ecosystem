@@ -677,7 +677,9 @@ frontend_build() {
   fi
   echo "==> building: $build"
   local -a words; read -r -a words <<<"$build"
-  (cd "$dir" && "./${words[0]#./}" "${words[@]:1}")
+  # Given the user data root like the start script, when there is one (frontend_start).
+  (cd "$dir" && JOTUNHEIM_USER_ROOT="${HOST_USER_ROOT:-${JOTUNHEIM_USER_ROOT:-}}" \
+     "./${words[0]#./}" "${words[@]:1}")
 }
 
 # Files in a frontend's clone that git doesn't have: user data, local changes, unpushed
@@ -1139,8 +1141,31 @@ start_app() {
     # stderr shown, as for the backends: its warnings and, on failure, where it stopped.
     stackui)   "$SELF/stack-ui/run-podman.sh" >/dev/null ;;
     # Frontends: the start script their frontend.json names (checked to be inside the repo).
-    *)         [[ -n "${FSTART[$1]:-}" ]] && "${FSTART[$1]}" >/dev/null 2>&1 ;;
+    *)         [[ -n "${FSTART[$1]:-}" ]] && frontend_start "$1" ;;
   esac
+}
+
+# A frontend's start script, given the user data root as JOTUNHEIM_USER_ROOT
+# (USER_DATA_ROOT_PLAN.md). The stack creates the root, since podman can't mount a missing
+# folder; <root>/<repo>/ and below are the app's to create. Quiet when it works; when it
+# fails, the last 20 lines of its stderr, which are otherwise lost (a folder podman couldn't
+# find read as "did not come up" and a "no such container" from its logs).
+frontend_start() {
+  local a=$1 err rc
+  if [[ -z "$HOST_USER_ROOT" ]]; then
+    echo "  ${C_RED}✗${C_OFF} $a not started: $HOST_USER_ROOT_ERR"; return 1
+  fi
+  if ! mkdir -p "$HOST_USER_ROOT" 2>/dev/null; then
+    echo "  ${C_RED}✗${C_OFF} $a not started: couldn't create the user data root $HOST_USER_ROOT"; return 1
+  fi
+  err="$(mktemp)"
+  JOTUNHEIM_USER_ROOT="$HOST_USER_ROOT" "${FSTART[$a]}" >/dev/null 2>"$err"; rc=$?
+  if ((rc)); then
+    echo "  ${C_RED}✗${C_OFF} its start script failed (exit $rc):"
+    tail -20 "$err" | sed 's/^/    /'
+  fi
+  rm -f "$err"
+  return "$rc"
 }
 
 stop_app() {
@@ -1304,7 +1329,12 @@ start_one() {
       return 1
     fi
   fi
-  echo "==> starting $a …"; start_app "$a"
+  echo "==> starting $a …"
+  # A frontend whose start script failed says why (frontend_start) and isn't waited for.
+  # Backends' scripts keep their old meaning: the health wait decides.
+  if ! start_app "$a" && [[ " ${FRONTENDS[*]} " == *" $a "* ]]; then
+    echo "  ${C_RED}✗${C_OFF} $a did not start"; return 1
+  fi
   if wait_up "$a" "$([[ $a == koboldcpp ]] && echo 60 || echo 30)"; then
     local note=""
     [[ "${KIND[$a]}" == proc ]] && note=" ${C_DIM}(pid $(port_pid "${PORT[$a]}"))${C_OFF}"
