@@ -485,6 +485,10 @@ td.su-warn { color: var(--su-warn); }
 .grid-stack { margin: -7px; }            /* gridstack's 7px margin inside each item = 14px gaps */
 .grid-stack > .grid-stack-item > .grid-stack-item-content { overflow: visible; }
 .grid-stack .su-card { height: auto; }
+/* Cards in the grid are as tall as their content: no row to fill, so no minimum, and a card
+   with nothing to show (Mimir) has no body at all. */
+.grid-stack .su-backend .su-card-body { min-height: 0; }
+.grid-stack .su-card-body:empty { display: none; }
 .grid-stack .su-card-head { cursor: grab; touch-action: none; }
 .grid-stack .su-card-head button, .grid-stack .su-card-head a { cursor: pointer; }
 .grid-stack-item.ui-draggable-dragging .su-card-head { cursor: grabbing; }
