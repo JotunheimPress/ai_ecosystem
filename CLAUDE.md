@@ -197,7 +197,8 @@ file:// for a mirror), `brand`, `description`, `icon`, `port`, `https_port`, `co
 `needs` (CAP values) and optional `min_stack`. It ships with each release, reviewed in a PR, so
 what a release offers is fixed and works offline, and it doubles as the **port registry** for
 official frontends. Entries: iguana_studio, then companion-assistant (Cantinero, alpha,
-since 1.5.2). Adding one is a PR that adds its entry
+since 1.5.2), then world-builder (World Builder, beta; listed in 1.5.0, dropped in 1.5.1 while
+its repo was private, back since 2026-12-05 once public under MIT). Adding one is a PR that adds its entry
 (the frontend must have a release tag and a `frontend.json` agreeing with the entry).
 `STACK_CATALOG` points elsewhere (tests). Parsed by `frontend_catalog` in `stack`.
 

@@ -22,6 +22,9 @@ releases*).
   its title with the arrow beside its status, and **Reset layout** to go back. Heights follow the
   content. Cards can't be removed. The arrangement is kept per browser. Uses gridstack 14.1.1
   (MIT), served by the dashboard itself.
+- World Builder (beta) is back on the official frontends now that its repo is public (MIT):
+  Godot VR scene generation from a prompt. `stack frontend add world-builder`, or Install on the
+  dashboard, gets its newest release, v0.3.0 today (port 7880, uses text and decisions).
 
 ### Changed
 
