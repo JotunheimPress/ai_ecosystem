@@ -13,6 +13,8 @@
 #                              always comfyui:8188; this moves only the host side, e.g.
 #                              off a port the OS already uses (AMD Rex ships its own
 #                              ComfyUI on 127.0.0.1:8188).
+#   USER_ROOT=~/jotunheimPress the user data root every frontend is given (user_root_load;
+#                              JOTUNHEIM_USER_ROOT in the environment wins)
 #
 # After host_profile_load:
 #   HOST_GPU HOST_LLM_BACKEND HOST_BIND HOST_COMFY_PORT   the resolved values
@@ -106,6 +108,64 @@ gpu_args() {
 }
 
 publish() { echo "${HOST_BIND:+$HOST_BIND:}$1:$2"; }
+
+# The user data root: one folder for the user's own files from every app,
+# <root>/<repo>/<project>/ (jp-parent docs/design-user-data-root.md, USER_DATA_ROOT_PLAN.md).
+# JOTUNHEIM_USER_ROOT, else USER_ROOT= in host.env, else ~/jotunheimPress. Not part of
+# host_profile_load: the backends don't need it, so a bad value must not stop them.
+# $1: the ecosystem root ($ECO). Sets HOST_USER_ROOT (absolute, normalised, symlinks kept),
+# or HOST_USER_ROOT="" and HOST_USER_ROOT_ERR (a sentence) when it can't be used.
+user_root_load() {
+  local eco=${1:-} v why
+  HOST_USER_ROOT=""; HOST_USER_ROOT_ERR=""
+  v="${JOTUNHEIM_USER_ROOT:-$(_host_env_get USER_ROOT)}"
+  if [ -z "$v" ]; then
+    # In the dashboard's container HOME is /tmp/home: ~/jotunheimPress there is nowhere.
+    # Its run-podman.sh resolves the root on the host and passes it in.
+    if [ -e /run/.containerenv ]; then
+      HOST_USER_ROOT_ERR="the dashboard was started without the user data root: run stack install stackui in a terminal"
+      export HOST_USER_ROOT HOST_USER_ROOT_ERR; return 1
+    fi
+    v="$HOME/jotunheimPress"
+  fi
+  case "$v" in "~") v="$HOME" ;; "~/"*) v="$HOME/${v#"~/"}" ;; esac
+  if [ "${v#/}" = "$v" ]; then
+    why="it must be an absolute path"
+  else
+    v="$(realpath -m -s -- "$v")"
+    why="$(_user_root_refused "$v" "$eco")"
+  fi
+  if [ -z "$why" ] && [ ! -e "$v" ] && [ ! -d "$(dirname "$v")" ]; then
+    why="its parent folder $(dirname "$v") doesn't exist (a disk that isn't mounted?)"
+  fi
+  if [ -n "$why" ]; then
+    HOST_USER_ROOT_ERR="the user data root $v can't be used: $why"
+  else
+    HOST_USER_ROOT="$v"
+  fi
+  export HOST_USER_ROOT HOST_USER_ROOT_ERR
+  [ -n "$HOST_USER_ROOT" ]
+}
+
+# Why $1 (absolute, normalised) can't be the user data root; nothing if it can. Every frontend
+# mounts it read-write, and with :z, which relabels everything under it. Paths are compared as
+# written, not resolved: on Fedora Atomic ~ is a link into /var/home, which is fine.
+_user_root_refused() {
+  local p=$1 eco=${2:-} d top
+  [ "$p" = / ] && { echo "it is /"; return; }
+  case "$HOME/" in "$p"/*) echo "it is your home folder or a folder above it"; return ;; esac
+  for d in /etc /usr /bin /sbin /lib /lib64 /boot /dev /proc /sys /run /var /root; do
+    case "$p/" in "$d"/*) echo "it is a system folder ($d)"; return ;; esac
+  done
+  [ -n "$eco" ] || return 0
+  eco="$(realpath -m -s -- "$eco")"
+  case "$eco/" in "$p"/*) echo "it is the ecosystem folder $eco or a folder above it"; return ;; esac
+  case "$p" in
+    "$eco"/*) top="${p#"$eco"/}"; top="$eco/${top%%/*}"
+              [ -e "$top/.git" ] && echo "it is inside the repo $top" ;;
+  esac
+  return 0
+}
 
 # GPU memory in use now, in MiB; nothing when it can't be read. NVIDIA: the host's
 # nvidia-smi. AMD: amdgpu's sysfs counters, VRAM carve-out + GTT (the unified pool), as in

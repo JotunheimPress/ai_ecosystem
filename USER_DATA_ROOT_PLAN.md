@@ -76,7 +76,7 @@ already follows.
 
 ## Steps
 
-### [ ] S-1: The stack resolves the user data root and reports it
+### [x] S-1: The stack resolves the user data root and reports it
 - Files: `lib/host.sh` (`USER_ROOT`), `host.env.example`, `stack` (`stack doctor`,
   `status_json`, `frontend_manifests json`), `stack-ui/tests/test_user_root.py` (new).
 - Interfaces: `stack status --json` and `stack frontends --json` gain
@@ -89,6 +89,7 @@ already follows.
   passes.
 - Needs: nothing.
 - Ticket: #60
+- Done 2026-12-05: pytest tests/test_user_root.py → 17 passed; full suite 270 passed, 12 skipped
 
 ### [ ] S-2: Frontends start and build with the root, and a failed start says why
 - Files: `stack` (`start_app`, `start_one`, `frontend_build`), tests.
@@ -172,3 +173,16 @@ already follows.
 - Migrating `~/scene_check`: development-only (Q-1).
 
 ## Decided while building
+
+- **D-9: The root is checked as written, not with symlinks resolved.** On Fedora Atomic
+  (Bazzite) `~` is a link into `/var/home`, so a resolved `~/jotunheimPress` would be refused as
+  a system folder. Cost if wrong: a symlink pointing into `/etc` gets through; whoever made it
+  meant it. (Claude)
+- **D-10: A folder above `$ECO` is refused too**, not only `$ECO` and its repos: `:z` on it
+  would relabel every repo and model under it. (Claude)
+- **D-11: "In the dashboard" is `/run/.containerenv`, not `STACK_CHECKOUT`** (Likely failure
+  5): `stackctl` passes `stack` a fixed list of variables, and `STACK_CHECKOUT` isn't one. The
+  same test `stack install stackui` already uses. (Claude)
+- **D-12: Tests never touch the real root.** `stack-ui/tests/conftest.py` sets
+  `JOTUNHEIM_USER_ROOT` to a scratch folder for every test, since starting a frontend creates
+  the root. (Claude)
