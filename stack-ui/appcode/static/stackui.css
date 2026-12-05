@@ -129,6 +129,11 @@ a.su-btn { text-decoration: none; }
 .su-card-body { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 13.5px; }
 .su-backend .su-card-body { min-height: 72px; }
 .su-desc { margin: 0; color: var(--su-dim); font-size: 13px; }
+/* A frontend's folder in the user data root: one click selects the whole path to copy. */
+.su-files { margin: 6px 0 0; display: flex; gap: 6px; align-items: baseline; font-size: 12px;
+  color: var(--su-dim); min-width: 0; }
+.su-files .su-path { font-family: ui-monospace, monospace; user-select: all; cursor: text;
+  overflow-wrap: anywhere; color: var(--su-text, inherit); }
 
 .su-pill { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
   padding: 3px 9px; border-radius: 999px; }

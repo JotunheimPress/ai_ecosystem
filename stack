@@ -1232,13 +1232,14 @@ cmd_status() {
 #                 backends:  "local": { "state": up|loading|released|stopped|absent|down,
 #                                       "probed" }   released: koboldcpp, `stack gpu-release`
 #                            (probed false = inferred from "up", no podman call made)
-#                 frontends: "icon", "https_port"|null, "https_setup" } ],
+#                 frontends: "icon", "https_port"|null, "https_setup",
+#                            "files": "<user root>/<repo>"|null   once the app has saved there } ],
 #     "user_root": { "path": "/home/u/jotunheimPress"|null, "exists": bool,
 #                    "error": "…"|null },    the user data root (lib/host.sh user_root_load)
 #     "warnings": [ "…" ] }                              frontend.json problems
 status_json() {
   command -v python3 >/dev/null 2>&1 || { echo '{"error": "python3 not found"}'; return 1; }
-  local all=("${BACKENDS[@]}" "${FRONTENDS[@]}" "${CONTROL[@]}") a g sw="" cfg="" loc probed w
+  local all=("${BACKENDS[@]}" "${FRONTENDS[@]}" "${CONTROL[@]}") a g sw="" cfg="" loc probed w files
   local US=$'\x1f'
   probe_all "${all[@]}"
   if have_svc; then svc_enabled && sw=on || sw=off; fi
@@ -1258,7 +1259,9 @@ status_json() {
         if needs_local_probe "$a"; then loc=$(local_state "$a"); probed=1
         else ((UP[$a])) && loc=up || loc=down; probed=0; fi
       fi
-      echo "A$US$a$US$g$US${LABEL[$a]:-$a}$US${CAP[$a]:-}$US${PORT[$a]}$US${UP[$a]}$US${CNAME[$a]}$US$loc$US$probed$US${FICON[$a]:-}$US${FHTTPS[$a]:-}$US${FHTTPS_SETUP[$a]:-}$US${DESC[$a]}"
+      files=""
+      [[ $g == frontend && -n "$HOST_USER_ROOT" && -d "$HOST_USER_ROOT/$a" ]] && files="$HOST_USER_ROOT/$a"
+      echo "A$US$a$US$g$US${LABEL[$a]:-$a}$US${CAP[$a]:-}$US${PORT[$a]}$US${UP[$a]}$US${CNAME[$a]}$US$loc$US$probed$US${FICON[$a]:-}$US${FHTTPS[$a]:-}$US${FHTTPS_SETUP[$a]:-}$US$files$US${DESC[$a]}"
     done
     for w in "${FRONTEND_WARN[@]}"; do echo "W$US$w"; done
   } | python3 -c '
@@ -1275,13 +1278,14 @@ for line in sys.stdin:
     elif f[0] == "U":
         out["user_root"] = {"path": f[1] or None, "exists": f[2] == "1", "error": f[3] or None}
     elif f[0] == "A":
-        name, group, label, cap, port, up, cname, loc, probed, icon, https, setup, desc = f[1:14]
+        name, group, label, cap, port, up, cname, loc, probed, icon, https, setup, files, desc = f[1:15]
         app = {"name": name, "group": group, "label": label, "capability": cap or None,
                "port": int(port), "up": up == "1", "container": cname, "description": desc}
         if loc:
             app["local"] = {"state": loc, "probed": probed == "1"}
         if group == "frontend":
-            app.update(icon=icon, https_port=int(https) if https else None, https_setup=setup)
+            app.update(icon=icon, https_port=int(https) if https else None, https_setup=setup,
+                       files=files or None)
         out["apps"].append(app)
     elif f[0] == "W":
         out["warnings"].append(f[1])

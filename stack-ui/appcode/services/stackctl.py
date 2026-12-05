@@ -274,8 +274,11 @@ def available() -> bool:
 # GITHUB_TOKEN: the old single token for private frontend repos on GitHub, still honoured when
 # the credential store has nothing for a repo (stack would also find it in tokens.env).
 # STACK_CREDENTIALS: another credential store, for tests only (unset in the image).
+# JOTUNHEIM_USER_ROOT: the user data root, resolved on the host by run-podman.sh (in here HOME
+# is /tmp/home). Without it `stack` refuses to start frontends, saying to reinstall the dashboard.
 _PASSTHROUGH = ("AI_ECOSYSTEM", "CONTAINER_HOST", "DBUS_SESSION_BUS_ADDRESS", "STACK_GPU",
-                "COMFYUI_PORT", "STACK_CATALOG", "GITHUB_TOKEN", "STACK_CREDENTIALS")
+                "COMFYUI_PORT", "STACK_CATALOG", "GITHUB_TOKEN", "STACK_CREDENTIALS",
+                "JOTUNHEIM_USER_ROOT")
 
 
 def _env() -> dict:
@@ -439,7 +442,8 @@ def status() -> dict:
      release: {version, commit, modified}|None (the Pantheon AI Ecosystem release; None from an older
      stack or the text fallback), raw, duration_ms, source: "json"|"text"}. Each app: name, label, icon, up, port, desc,
     group (backends/frontends/control), self, and from JSON also capability, local (this
-    machine's copy of a backend), https_port and https_setup.
+    machine's copy of a backend), https_port, https_setup and files (a frontend's folder in
+    the user data root, "" until it has one).
     """
     try:
         res = run("status_json")
@@ -473,6 +477,8 @@ def _from_json(data: dict, duration_ms: int) -> dict:
             "local": local,
             "https_port": a["https_port"] if isinstance(a.get("https_port"), int) else None,
             "https_setup": str(a.get("https_setup") or ""),
+            # <user data root>/<repo>, once the app has saved something there; else "".
+            "files": a["files"] if isinstance(a.get("files"), str) else "",
         })
     sw = data.get("boot", data.get("switch"))       # "switch": the field's name before boot
     route = data.get("route") if isinstance(data.get("route"), dict) else None

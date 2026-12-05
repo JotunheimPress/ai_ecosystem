@@ -93,3 +93,28 @@ def test_doctor_reports_it_and_a_second_casing(run):
 
 def test_doctor_warns_about_a_refused_root(run):
     assert "can't be used: it is /" in run["run"]("doctor", root="/").stdout
+
+
+def test_status_json_names_a_frontends_folder_once_it_has_one(run):
+    app = run["eco"] / "demo"
+    app.mkdir()
+    (app / "frontend.json").write_text(json.dumps({
+        "repo": "demo", "port": 7890, "health": "http://127.0.0.1:1/h", "container": "demo",
+        "start": "run.sh"}))
+    (app / "run.sh").write_text("#!/bin/sh\n")
+    (app / "run.sh").chmod(0o755)
+
+    def files():
+        apps = json.loads(run["run"]("status", "--json").stdout)["apps"]
+        return next(a for a in apps if a["name"] == "demo")["files"]
+
+    assert files() is None
+    (run["home"] / "jotunheimPress" / "demo").mkdir(parents=True)
+    assert files() == f"{run['home']}/jotunheimPress/demo"
+
+
+def test_the_dashboard_passes_the_root_to_stack():
+    import sys
+    sys.path.insert(0, str(STACK.parent / "stack-ui" / "appcode"))
+    from services import stackctl
+    assert "JOTUNHEIM_USER_ROOT" in stackctl._PASSTHROUGH

@@ -122,6 +122,7 @@ already follows.
   installing the previous master.
 - Needs: S-1.
 - Ticket: #63
+- Code done 2026-12-05: pytest → 280 passed, 12 skipped (test_run_podman: mount and variable, refused root; test_status: files; test_user_root: files once the folder exists); smoke.py on the dev server at :7873 → 0 console errors; the World Builder card shows its folder. Install waits for the merge (D-16).
 
 ### [ ] S-5: The template and the docs teach it
 - Files: `templates/frontend/run-podman.sh` (D-7), `docs/wiki/frontend-template.md` (rule 5: the
@@ -192,3 +193,11 @@ already follows.
   returns at once instead of polling health for 30 s; backends keep the health wait, since
   their scripts' exit codes never meant that. Cost if wrong: a frontend whose script exits
   non-zero but comes up anyway reads as failed; its author should fix the exit code. (Claude)
+- **D-14: The dashboard's `run-podman.sh` creates the root** when it starts, as well as
+  `stack` before a frontend: podman can't mount a missing folder. So a machine running the
+  dashboard has an (empty) `~/jotunheimPress`. (Claude)
+- **D-15: The card's path is selected on a click instead of a copy button.** The clipboard API
+  needs HTTPS off localhost, and the dashboard is plain HTTP on the LAN. (Claude)
+- **D-16: The dashboard is installed from `master`, after the PR merges** (S-4's install, S-7's
+  dashboard half). Installed from this worktree, its `STACK_CHECKOUT` would point at the
+  worktree, which is deleted after the merge. (Claude)

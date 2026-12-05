@@ -70,6 +70,7 @@ three mounts are load-bearing (all in `run-podman.sh`):
 | `podman.sock` | `stack` drives podman; this is the host engine. The image ships the **podman client only** (static `podman-remote`, pinned to the host version) — this container must never run containers itself. |
 | session bus (`$XDG_RUNTIME_DIR/bus`) | `stack boot on|off` is `systemctl --user`. Without it the Start at boot toggle can't work. |
 | `--network=host` | `stack` health-probes `http://localhost:5001`. In its own netns those are the *container's* ports and everything reads down. It also means uvicorn binds the host's own interfaces (`0.0.0.0`, the whole LAN), so no port is published. |
+| `-v` the user data root at its real path, `-e JOTUNHEIM_USER_ROOT` | `~/jotunheimPress` (`lib/host.sh` `user_root_load`, resolved on the host: in here `HOME` is `/tmp/home`). `stack` creates it and hands it to every frontend it starts; `stackctl._PASSTHROUGH` carries the variable to `stack`. Without it (an older dashboard, or a refused root) `stack` refuses to start frontends and says to reinstall the dashboard. Since 2026-12-05 (`../USER_DATA_ROOT_PLAN.md`). |
 | `--userns=keep-id` | The session bus authenticates EXTERNAL against the uid the **host** sees. Under the default rootless mapping the process is uid 0 inside and 1000 outside, they disagree, and the bus answers `REJECTED`. |
 | `-v` host `nvidia-smi` + `libnvidia-ml.so.1`, `--device /dev/nvidiactl /dev/nvidiaN` | The **host's** `nvidia-smi` (it must match the host driver, so it isn't installed in the image). `koboldcpp/start.sh` reads free VRAM with it to wait out a model swap; without it those waits silently skip. Creates no CUDA context, so no VRAM cost. Skipped with a warning if either file is missing on the host. **Not CDI** (`--device nvidia.com/gpu=all`, used until 2026-11-24): under `--userns=keep-id` podman 6.2 id-maps every CDI mount (`ridmap`), the kernel refuses that on Bazzite's composefs root, and the container could not start (`crun: mount_setattr /usr/bin/nvidia-cuda-mps-control: Operation not permitted`). Because it has a restart policy, that failure also failed `podman-restart.service` at boot. Plain `-v` binds are not id-mapped. |
 
@@ -665,6 +666,10 @@ The Frontends screen drives `stack frontend available|add|update|remove` (`ai-st
 - Tests: `tests/test_frontend_actions.py` (what `resolve` accepts), and end to end with the dev
   server on a scratch `AI_ECOSYSTEM` and a test list: install, Official vs Custom, remove refused
   while the folder holds data (before 2026-11-26), clean remove, 0 console errors.
+- **Its files** (since 2026-12-05): a card whose frontend has a folder in the user data root
+  (`files` in `stack status --json`: `<root>/<repo>`, once the app has saved there) shows that
+  path, selected whole on a click (the clipboard API needs HTTPS off localhost). Remove keeps it,
+  and its confirm says so.
 - **Remove is complete** (since 2026-11-26): `frontend_remove` runs `stack frontend remove --yes
   NAME`, so the container, the image and the folder go, data included. The confirm says so in
   the danger style; the log lists what git couldn't have brought back.

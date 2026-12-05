@@ -19,6 +19,8 @@
 #                    Mounted at its REAL host path, not a tidy /eco: podman-remote has the
 #                    HOST engine resolve -v and build-context paths, so a container-only
 #                    path makes `stack <app>` start apps with broken mounts.
+#   user data root   ~/jotunheimPress (JOTUNHEIM_USER_ROOT), at its real path for the same
+#                    reason, and passed in: the frontends `stack` starts are given it.
 #
 # Those first three amount to "this container can control the host's containers and user
 # services". That is the same authority the host-side version had; it is not new power,
@@ -128,6 +130,19 @@ done
 . "$SCRIPT_DIR/../lib/host.sh"
 host_profile_load
 
+# The user data root (~/jotunheimPress, lib/host.sh user_root_load), also decided HERE: in the
+# container HOME is /tmp/home. Mounted at its real path, like $ECO, so `stack` in there can
+# create it and gives the frontends it starts the host's path. Created now because podman
+# can't mount a missing folder. Without a usable one the dashboard still runs, and `stack` in
+# it refuses to start frontends, saying why.
+ROOT_ARGS=()
+if user_root_load "$ECO"; then
+  mkdir -p "$HOST_USER_ROOT"
+  ROOT_ARGS=(-v "$HOST_USER_ROOT:$HOST_USER_ROOT" -e "JOTUNHEIM_USER_ROOT=$HOST_USER_ROOT")
+else
+  echo "!! $HOST_USER_ROOT_ERR: frontends can't be started from the dashboard" >&2
+fi
+
 # NVIDIA: the HOST's nvidia-smi and NVML, bind-mounted rather than installed in the image:
 # they have to match the host driver exactly, and the driver moves with Bazzite updates.
 # koboldcpp/start.sh reads free VRAM through it to wait for a swapped-out model's memory to
@@ -186,6 +201,7 @@ podman run -d \
   -e STACK_GPU="$HOST_GPU" \
   -e COMFYUI_PORT="$HOST_COMFY_PORT" \
   -v "$ECO:$ECO" \
+  "${ROOT_ARGS[@]}" \
   "$IMAGE"
 
 echo ""
