@@ -124,7 +124,7 @@ already follows.
 - Ticket: #63
 - Code done 2026-12-05: pytest → 280 passed, 12 skipped (test_run_podman: mount and variable, refused root; test_status: files; test_user_root: files once the folder exists); smoke.py on the dev server at :7873 → 0 console errors; the World Builder card shows its folder. Install waits for the merge (D-16).
 
-### [ ] S-5: The template and the docs teach it
+### [x] S-5: The template and the docs teach it
 - Files: `templates/frontend/run-podman.sh` (D-7), `docs/wiki/frontend-template.md` (rule 5: the
   user's files go under the root, app state in `data/`; link the jp-parent note),
   `docs/wiki/frontends.md`, `CLAUDE.md` (*Frontends*, *Structure* → `host.env`), `CHANGELOG.md`
@@ -133,6 +133,7 @@ already follows.
   under `<root>/<its repo>/`; `docs/publish-wiki.sh --dry-run` builds without broken links.
 - Needs: S-2.
 - Ticket: #64
+- Done 2026-12-05: the template copied to a scratch ecosystem and started with this branch's `stack` came up on :7890 with `JOTUNHEIM_USER_ROOT=/root/jotunheimPress`; a file written there appeared under `<root>/my-app/` on the host and in `files`; container and image removed. `docs/publish-wiki.sh --out` built 17 pages; the new anchors resolve.
 
 ### [ ] S-6: World Builder creates the root before mounting it (a PR in its repo, for Bill)
 - Files (world-builder): `run-podman.sh`: `mkdir -p` the root; the `scene_check` mount per Q-1.
