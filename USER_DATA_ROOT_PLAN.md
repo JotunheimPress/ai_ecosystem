@@ -112,7 +112,7 @@ already follows.
 - Ticket: #62
 - Done 2026-12-05: pytest tests -k remove → 10 passed (2 new); full suite 276 passed, 12 skipped
 
-### [ ] S-4: The dashboard mounts the root and each card shows the app's folder (recreates the dashboard: ask first)
+### [x] S-4: The dashboard mounts the root and each card shows the app's folder (recreates the dashboard: ask first)
 - Files: `stack-ui/run-podman.sh`, `stack-ui/appcode/ui/dashboard.py` (`_card`, `:726`),
   `stack-ui/appcode/services/stackctl.py` (`frontends`, `:524`), `stack-ui/CLAUDE.md`,
   `stack-ui/tests/test_run_podman.py`, a card test.
@@ -125,6 +125,7 @@ already follows.
 - Needs: S-1.
 - Ticket: #63
 - Code done 2026-12-05: pytest → 280 passed, 12 skipped (test_run_podman: mount and variable, refused root; test_status: files; test_user_root: files once the folder exists); smoke.py on the dev server at :7873 → 0 console errors; the World Builder card shows its folder. Install waits for the merge (D-16).
+- Done 2026-12-06: `stack install stackui` from master `0a7a670` → dashboard rebuilt and restarted; `podman inspect stackui` shows `/home/oldmangan/jotunheimPress` mounted at the same path and `JOTUNHEIM_USER_ROOT=/home/oldmangan/jotunheimPress`; `/api/health` ok; `stack status --json` inside the container → `user_root` exists, no error.
 
 ### [x] S-5: The template and the docs teach it
 - Files: `templates/frontend/run-podman.sh` (D-7), `docs/wiki/frontend-template.md` (rule 5: the
@@ -157,8 +158,8 @@ already follows.
   script (a scratch ecosystem linking to its clone) came up on :7880 with `~/jotunheimPress`
   created and mounted, `JOTUNHEIM_USER_ROOT=/root/jotunheimPress`, no scene_check. Against the
   installed v0.3.0 it now fails at once with `Error: statfs /home/oldmangan/scene_check: no
-  such file or directory` shown (before: "did not come up"). Left: install the dashboard from
-  master (D-16), and World Builder with #27 (a release from Bill, or `stack frontend update`
+  such file or directory` shown (before: "did not come up"). Dashboard installed 2026-12-06 (S-4).
+  Left: World Builder with #27 (a release from Bill, or `stack frontend update`
   once it is tagged), then Start on its card.
 
 ## Likely failures
