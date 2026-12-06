@@ -4,7 +4,9 @@
 
 A new frontend starts from [`templates/frontend/`](../../templates/frontend/): a working app, small
 enough to read in a few minutes, that already does what every frontend in this stack has to do.
-Copy it, rename it, and replace the app; keep the contract below.
+Copy it, rename it, and replace the app; keep the contract below. The full standard, with add,
+update and remove, whose folders are whose, and the database, is
+[Adding your own frontend](your-own-frontend.md).
 
 ## Start
 
