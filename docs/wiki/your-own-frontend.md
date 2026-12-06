@@ -276,7 +276,7 @@ already in `public`.
 | `stack db add my_app --in shared_db` | several owners in one database, one schema each |
 | `stack db drop my_app` | backs up, asks for the name, then deletes the data and the login |
 
-More: [Backends](backends.md#mimir-postgres-shared-database-optional).
+More: [Backends](backends.md), under *Mimir*.
 
 ## Releasing and the official list
 
