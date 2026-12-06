@@ -18,6 +18,9 @@ releases*).
 
 ### Added
 
+- A wiki page for building your own frontend, *Adding your own frontend*: what a frontend needs
+  so the stack can add, update and remove it, which folders are its own, the user's or the
+  stack's, how an update moves old data, and how to use the shared database.
 - The dashboard's backend cards can be arranged: drag a card by its title to move it, fold it to
   its title with the arrow beside its status, and **Reset layout** to go back. Heights follow the
   content. Cards can't be removed. The arrangement is kept per browser. Uses gridstack 14.1.1
