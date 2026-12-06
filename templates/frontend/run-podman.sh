@@ -27,6 +27,13 @@ fi
 podman network exists ai-net || { echo "no ai-net network: install Pantheon AI Ecosystem first (stack install)"; exit 1; }
 podman rm -f "$CONTAINER" >/dev/null 2>&1 || true
 mkdir -p "$SCRIPT_DIR/data"
+# The user's own files (what they make, export or open in another program, such as a Godot
+# project) go under the user data root, in <root>/my-app/<project>/: the JotunheimPress
+# convention. `stack` passes the root and creates it; run by hand, it is ~/jotunheimPress.
+# The whole root is mounted, so one app can open what another made. Create my-app/ when you
+# first save there, not here. Nothing big (models) goes in it: :z relabels it on every start.
+ROOT="${JOTUNHEIM_USER_ROOT:-$HOME/jotunheimPress}"
+mkdir -p "$ROOT"
 
 # The shared database is optional: pass its settings only when `stack db add` has written them.
 DB_ARGS=()
@@ -43,6 +50,8 @@ podman run -d \
   -e FORTUNA_URL=http://fortuna:8009 \
   "${DB_ARGS[@]}" \
   -v "$SCRIPT_DIR/data:/app/data:Z" \
+  -v "$ROOT:/root/jotunheimPress:z" \
+  -e JOTUNHEIM_USER_ROOT=/root/jotunheimPress \
   "$IMAGE" >/dev/null
 
 # Return once it answers, so `stack my-app` can report it up.

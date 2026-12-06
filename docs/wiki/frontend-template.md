@@ -57,9 +57,14 @@ you replace it.
    - say so in the interface when `leaves_machine` is true.
 4. **Decisions** (yes/no, a choice, a score) go to Fortuna rather than asking the text model for a
    label ([Decision models](decision-models.md)).
-5. **Data in `data/`** inside the repo (git-ignored), or in its own schema of the shared database
-   ([Frontends](frontends.md#the-shared-database)). `stack frontend remove` deletes the folder, data
-   included, after asking.
+5. **The app's own state in `data/`** inside the repo (git-ignored), or in its own schema of the
+   shared database ([Frontends](frontends.md#the-shared-database)). `stack frontend remove` deletes
+   the folder, data included, after asking. **The user's files** (what they make, export, or open
+   in another program, such as a Godot project) go in the
+   [user data root](frontends.md#the-user-data-root), under `<root>/<repo>/<project>/`. The stack
+   passes the root as `JOTUNHEIM_USER_ROOT`; mount it and pass the path inside the container, as
+   the template does, and fall back to `~/jotunheimPress` when the script is run by hand. Never
+   another `$HOME` path: from the dashboard `$HOME` is not your home.
 6. **Stops cleanly**: handles SIGTERM (the template's `main.py` shows how), and keeps nothing
    that a restart would lose.
 7. **Survives the backends coming and going**: a backend that is down is a message to the user,

@@ -29,13 +29,15 @@ def host(tmp_path):
     _exe(bin_ / "podman", f'echo "$*" >> {log}\ncase "$1 $2" in "image inspect") echo x;; esac\n')
     _exe(bin_ / "nvidia-smi", "exit 0\n")
 
-    def run(ldconfig_body: str, gpu: str = "nvidia"):
+    def run(ldconfig_body: str, gpu: str = "nvidia", root: str | None = None):
         _exe(bin_ / "ldconfig", ldconfig_body)
         log.unlink(missing_ok=True)
         out = subprocess.run(
             ["bash", str(SCRIPT)], capture_output=True, text=True, stdin=subprocess.DEVNULL,
             env={"HOME": os.environ["HOME"], "PATH": f"{bin_}:/usr/bin:/bin", "STACK_GPU": gpu,
-                 "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")})
+                 "XDG_RUNTIME_DIR": os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+                 # conftest.py's scratch root, never the real ~/jotunheimPress
+                 "JOTUNHEIM_USER_ROOT": root or os.environ["JOTUNHEIM_USER_ROOT"]})
         runs = [ln for ln in log.read_text().splitlines() if ln.startswith("run -d")] \
             if log.exists() else []
         return out, runs
@@ -70,3 +72,18 @@ def test_a_failure_says_where_it_stopped(host, tmp_path):
     _exe(tmp_path / "bin" / "podman", 'case "$1 $2" in "image inspect") echo x;; "run -d") exit 3;; esac\n')
     out, _ = host(NVML)
     assert out.returncode != 0 and "run-podman.sh stopped at line" in out.stderr
+
+
+def test_the_user_data_root_is_created_mounted_and_passed(host):
+    root = os.environ["JOTUNHEIM_USER_ROOT"]
+    out, runs = host(NVML)
+    assert out.returncode == 0, out.stderr
+    assert Path(root).is_dir()
+    assert f"-v {root}:{root} -e JOTUNHEIM_USER_ROOT={root}" in runs[0]
+
+
+def test_a_refused_user_data_root_still_starts_the_dashboard(host):
+    out, runs = host(NVML, root="/")
+    assert out.returncode == 0, out.stderr
+    assert "can't be used: it is /" in out.stderr and "frontends can't be started" in out.stderr
+    assert len(runs) == 1 and "JOTUNHEIM_USER_ROOT" not in runs[0]

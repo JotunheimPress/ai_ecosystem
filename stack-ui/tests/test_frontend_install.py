@@ -252,6 +252,22 @@ def test_remove_keeps_the_database_login_and_says_so(env):
     assert "psql" not in env["log"].read_text()
 
 
+def test_remove_keeps_its_files_in_the_user_data_root_and_says_so(env):
+    env["run"]("frontend", "add", "demo")
+    mine = Path(os.environ["JOTUNHEIM_USER_ROOT"]) / "demo" / "my-project"   # conftest.py
+    mine.mkdir(parents=True)
+    (mine / "map.drawio").write_text("x")
+    out = env["run"]("frontend", "remove", "--yes", "demo").stdout
+    assert "removed demo" in out and not (env["eco"] / "demo").exists()
+    assert (mine / "map.drawio").read_text() == "x"
+    assert f"its files in {mine.parent} are kept" in out
+
+
+def test_remove_says_nothing_of_files_it_never_saved(env):
+    env["run"]("frontend", "add", "demo")
+    assert "are kept" not in env["run"]("frontend", "remove", "--yes", "demo").stdout
+
+
 def test_a_frontend_can_need_the_database(env):
     env["catalog"](needs=["text", "database"])
     [row] = _available(env)

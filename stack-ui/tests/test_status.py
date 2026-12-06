@@ -28,7 +28,7 @@ STATUS = {
         {"name": "companion-assistant", "group": "frontend", "label": "Cantinero",
          "capability": None, "port": 7867, "up": False, "container": "companion-assistant",
          "description": "bar", "icon": "mdi-account-voice", "https_port": 7868,
-         "https_setup": "/ca"},
+         "https_setup": "/ca", "files": "/home/u/jotunheimPress/companion-assistant"},
         {"name": "stackui", "group": "control", "label": "Pantheon AI Ecosystem", "capability": None,
          "port": 7863, "up": True, "container": "stackui", "description": "this"},
         "not an app",
@@ -72,6 +72,8 @@ def test_status_from_json(monkeypatch):
     assert by["koboldcpp"]["local"] == {"state": "stopped", "probed": True}
     assert by["companion-assistant"]["https_port"] == 7868
     assert by["companion-assistant"]["https_setup"] == "/ca"
+    assert by["companion-assistant"]["files"] == "/home/u/jotunheimPress/companion-assistant"
+    assert by["router"]["files"] == ""
     assert by["stackui"]["self"] and by["stackui"]["group"] == "control"
     assert st["release"] == {"version": "1.0.0", "commit": "eb1e253", "modified": False}
 

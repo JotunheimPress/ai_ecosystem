@@ -771,9 +771,17 @@ class FrontendsView(_Cards):
                       'without a working token. Opens Credentials.">'
                       '<i class="mdi mdi-key-alert-outline"></i>No access?</button> ')
         manage = self._manage_buttons(a["name"], a.get("label") or a["name"], latest)
+        # Where it saves the user's files (<user data root>/<repo>), once it has: a path to open
+        # in Godot or a file manager. Selected whole on a click: the clipboard API needs HTTPS
+        # off localhost, and the dashboard is plain HTTP on the LAN.
+        files = ""
+        if a.get("files"):
+            files = (f'<p class="su-files" title="Your files from {esc(a.get("label") or a["name"])}. '
+                     'Removing the app keeps them.">'
+                     f'<i class="mdi mdi-folder-outline"></i><span class="su-path">{esc(a["files"])}</span></p>')
         return (f'<div class="su-card su-frontend {"up" if a.get("up") else "down"}">'
                 f'{self._head(a, sub, title_html=title)}'
-                f'<div class="su-card-body"><p class="su-desc">{label}{esc(a.get("desc"))}</p></div>'
+                f'<div class="su-card-body"><p class="su-desc">{label}{esc(a.get("desc"))}</p>{files}</div>'
                 f'<div class="su-actions">{self._buttons(a, compact=True)}{links}'
                 f'<span class="su-fe-manage">{manage}</span></div></div>')
 
@@ -788,7 +796,8 @@ class FrontendsView(_Cards):
         remove = (f"Remove {brand} completely? It is stopped, and its container, its image and "
                   "its folder next to ai-stack are deleted, including everything it saved "
                   "(characters, chats, outputs) and any local changes. This can't be undone; "
-                  "the log lists what was there.")
+                  "the log lists what was there. Its files in your user data folder "
+                  "(jotunheimPress) are kept.")
         dis = self._dis()
         return (f'<button class="su-btn {up_cls}" data-act="frontend_update" data-target="{esc(repo)}" '
                 f'data-confirm="{esc(update)}" title="{esc(up_tip)}"{dis}>'

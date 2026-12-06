@@ -49,6 +49,20 @@ sees changes.
   part of the stack rather than a consumer of it, so `stack install` can build it and `start_app`
   reaches it via `$SELF` like the comfyui recipe. Was briefly a standalone repo
   (`github.com/El-Iguana/stack-ui`), imported here with its history via `git subtree`.
+- **The user data root** (since 2026-12-05, `USER_DATA_ROOT_PLAN.md`): `~/jotunheimPress`, where
+  the user's own files from every frontend go (`<root>/<repo>/<project>/`, the JotunheimPress
+  convention in `jp-parent/docs/design-user-data-root.md`); code, models and state stay in
+  `$ECO`. `user_root_load` in `lib/host.sh` resolves it: `JOTUNHEIM_USER_ROOT`, else `USER_ROOT=`
+  in `host.env`, else `$HOME/jotunheimPress`, checked as written (Bazzite's `~` is a link into
+  `/var/home`) and refused if `/`, `$HOME` or above, a system folder, `$ECO` or above, or inside a
+  repo there; `HOST_USER_ROOT` or `HOST_USER_ROOT_ERR`. In a container (`/run/.containerenv`)
+  with no variable it is an error: the dashboard's `run-podman.sh` resolves it on the host,
+  creates and mounts it at its real path and passes it in (`stackctl._PASSTHROUGH`). `stack`
+  creates the root (only the root) before a frontend starts, passes `JOTUNHEIM_USER_ROOT` to its
+  start script and `build` (`frontend_start`, `frontend_build`), and refuses to start one when
+  the root can't be used. `stack doctor` shows it and warns about a second casing beside it;
+  `status --json` and `frontends --json` carry `user_root`, and each frontend app `files`
+  (`<root>/<repo>` once it exists). `frontend remove` never touches it.
 - `lib/host.sh` + optional `host.env` (git-ignored; `host.env.example`) — the **host profile**:
   `GPU=nvidia|amd`, `LLM_BACKEND=cuda|vulkan|rocm`, `BIND`, `COMFYUI_PORT` (host port only,
   default 8188; the Halo uses 8189 because AMD Rex runs its own socket-activated ComfyUI on
@@ -260,7 +274,8 @@ its repo was private, back since 2026-12-05 once public under MIT). Adding one i
   refuse a folder with user data): stops it, removes its container and its image (the
   container's, else the start script's `IMAGE=` line, so a never-started one goes too; an image
   another container uses is kept), and deletes the folder with its data. Every frontend keeps
-  its data inside its folder (bind-mounted `data/`, `outputs/`). What git can't bring back
+  its data inside its folder (bind-mounted `data/`, `outputs/`); the user's own files in the user
+  data root are kept, and it says so. What git can't bring back
   (untracked or ignored files, local changes, unpushed commits; caches and virtualenvs excepted)
   is listed first and asked about; with no terminal it needs `--yes`, which the dashboard sends
   after its own danger confirm. A clean clone goes without asking. Only a direct child of `$ECO`,

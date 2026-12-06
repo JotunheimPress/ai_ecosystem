@@ -96,6 +96,9 @@ SVC="ai-stack-backends.service"     # systemd --user unit: start-at-boot only (s
 # is reported, not fatal, so `stack doctor` can still run and say what's wrong.
 . "$SELF/lib/host.sh"
 host_profile_load || HOST_PROFILE_BAD=1
+# The user data root (~/jotunheimPress): HOST_USER_ROOT, or HOST_USER_ROOT_ERR. Only frontends
+# need it, so a bad one stops them, not the stack.
+user_root_load "$ECO" || true
 
 # router first: every backend is health-probed THROUGH it, so without it they read as down
 # and `stack up` would reload models that were already serving.
@@ -313,9 +316,12 @@ for d in sorted(p for p in eco.iterdir() if p.is_dir() and not p.name.startswith
                      https_port=https_port, https_setup=https_setup, build=build))
 
 if mode == "json":
+    root = os.environ.get("HOST_USER_ROOT") or None
     print(json.dumps({"frontends": [{k: a[k] for k in ("repo", "brand", "description", "port", "icon", "dir",
                                                        "https_port", "https_setup", "container", "build")}
-                                    for a in apps], "warnings": warns}))
+                                    for a in apps], "warnings": warns,
+                      "user_root": {"path": root, "exists": bool(root) and os.path.isdir(root),
+                                    "error": os.environ.get("HOST_USER_ROOT_ERR") or None}}))
 else:
     for a in apps:
         # description last: it is the only free-text field.
@@ -671,7 +677,9 @@ frontend_build() {
   fi
   echo "==> building: $build"
   local -a words; read -r -a words <<<"$build"
-  (cd "$dir" && "./${words[0]#./}" "${words[@]:1}")
+  # Given the user data root like the start script, when there is one (frontend_start).
+  (cd "$dir" && JOTUNHEIM_USER_ROOT="${HOST_USER_ROOT:-${JOTUNHEIM_USER_ROOT:-}}" \
+     "./${words[0]#./}" "${words[@]:1}")
 }
 
 # Files in a frontend's clone that git doesn't have: user data, local changes, unpushed
@@ -952,6 +960,10 @@ frontend_remove() {
   fi
   rm -rf "${dir:?}"
   echo "${C_GREEN}removed $name${C_OFF} ($dir)"
+  # What it saved in the user data root is the user's (jp-parent design-user-data-root.md).
+  if [[ -n "$HOST_USER_ROOT" && -d "$HOST_USER_ROOT/$name" ]]; then
+    echo "  its files in $HOST_USER_ROOT/$name are kept"
+  fi
   # Its data on the shared database is not in its folder, and is never dropped from here.
   local owner="${name,,}"; owner="${owner//[-.]/_}"
   if [[ -f $PG_STATE/clients/$owner.env ]]; then
@@ -1133,8 +1145,31 @@ start_app() {
     # stderr shown, as for the backends: its warnings and, on failure, where it stopped.
     stackui)   "$SELF/stack-ui/run-podman.sh" >/dev/null ;;
     # Frontends: the start script their frontend.json names (checked to be inside the repo).
-    *)         [[ -n "${FSTART[$1]:-}" ]] && "${FSTART[$1]}" >/dev/null 2>&1 ;;
+    *)         [[ -n "${FSTART[$1]:-}" ]] && frontend_start "$1" ;;
   esac
+}
+
+# A frontend's start script, given the user data root as JOTUNHEIM_USER_ROOT
+# (USER_DATA_ROOT_PLAN.md). The stack creates the root, since podman can't mount a missing
+# folder; <root>/<repo>/ and below are the app's to create. Quiet when it works; when it
+# fails, the last 20 lines of its stderr, which are otherwise lost (a folder podman couldn't
+# find read as "did not come up" and a "no such container" from its logs).
+frontend_start() {
+  local a=$1 err rc
+  if [[ -z "$HOST_USER_ROOT" ]]; then
+    echo "  ${C_RED}✗${C_OFF} $a not started: $HOST_USER_ROOT_ERR"; return 1
+  fi
+  if ! mkdir -p "$HOST_USER_ROOT" 2>/dev/null; then
+    echo "  ${C_RED}✗${C_OFF} $a not started: couldn't create the user data root $HOST_USER_ROOT"; return 1
+  fi
+  err="$(mktemp)"
+  JOTUNHEIM_USER_ROOT="$HOST_USER_ROOT" "${FSTART[$a]}" >/dev/null 2>"$err"; rc=$?
+  if ((rc)); then
+    echo "  ${C_RED}✗${C_OFF} its start script failed (exit $rc):"
+    tail -20 "$err" | sed 's/^/    /'
+  fi
+  rm -f "$err"
+  return "$rc"
 }
 
 stop_app() {
@@ -1197,11 +1232,14 @@ cmd_status() {
 #                 backends:  "local": { "state": up|loading|released|stopped|absent|down,
 #                                       "probed" }   released: koboldcpp, `stack gpu-release`
 #                            (probed false = inferred from "up", no podman call made)
-#                 frontends: "icon", "https_port"|null, "https_setup" } ],
+#                 frontends: "icon", "https_port"|null, "https_setup",
+#                            "files": "<user root>/<repo>"|null   once the app has saved there } ],
+#     "user_root": { "path": "/home/u/jotunheimPress"|null, "exists": bool,
+#                    "error": "…"|null },    the user data root (lib/host.sh user_root_load)
 #     "warnings": [ "…" ] }                              frontend.json problems
 status_json() {
   command -v python3 >/dev/null 2>&1 || { echo '{"error": "python3 not found"}'; return 1; }
-  local all=("${BACKENDS[@]}" "${FRONTENDS[@]}" "${CONTROL[@]}") a g sw="" cfg="" loc probed w
+  local all=("${BACKENDS[@]}" "${FRONTENDS[@]}" "${CONTROL[@]}") a g sw="" cfg="" loc probed w files
   local US=$'\x1f'
   probe_all "${all[@]}"
   if have_svc; then svc_enabled && sw=on || sw=off; fi
@@ -1211,6 +1249,7 @@ status_json() {
   {
     echo "S$US$sw$US$(text_target)$US$(route_is_local && echo local || echo halo)$US$cfg$US$(via_oracle && route_now)"
     echo "R$US$STACK_VERSION$US$(stack_commit)$US$(stack_modified && echo 1)"
+    echo "U$US$HOST_USER_ROOT$US$([ -n "$HOST_USER_ROOT" ] && [ -d "$HOST_USER_ROOT" ] && echo 1)$US$HOST_USER_ROOT_ERR"
     for a in "${all[@]}"; do
       g=backend
       [[ " ${FRONTENDS[*]} " == *" $a "* ]] && g=frontend
@@ -1220,7 +1259,9 @@ status_json() {
         if needs_local_probe "$a"; then loc=$(local_state "$a"); probed=1
         else ((UP[$a])) && loc=up || loc=down; probed=0; fi
       fi
-      echo "A$US$a$US$g$US${LABEL[$a]:-$a}$US${CAP[$a]:-}$US${PORT[$a]}$US${UP[$a]}$US${CNAME[$a]}$US$loc$US$probed$US${FICON[$a]:-}$US${FHTTPS[$a]:-}$US${FHTTPS_SETUP[$a]:-}$US${DESC[$a]}"
+      files=""
+      [[ $g == frontend && -n "$HOST_USER_ROOT" && -d "$HOST_USER_ROOT/$a" ]] && files="$HOST_USER_ROOT/$a"
+      echo "A$US$a$US$g$US${LABEL[$a]:-$a}$US${CAP[$a]:-}$US${PORT[$a]}$US${UP[$a]}$US${CNAME[$a]}$US$loc$US$probed$US${FICON[$a]:-}$US${FHTTPS[$a]:-}$US${FHTTPS_SETUP[$a]:-}$US$files$US${DESC[$a]}"
     done
     for w in "${FRONTEND_WARN[@]}"; do echo "W$US$w"; done
   } | python3 -c '
@@ -1234,14 +1275,17 @@ for line in sys.stdin:
                         "via": (f[5] if len(f) > 5 else "") or None}
     elif f[0] == "R":
         out["release"] = {"version": f[1], "commit": f[2] or None, "modified": f[3] == "1"}
+    elif f[0] == "U":
+        out["user_root"] = {"path": f[1] or None, "exists": f[2] == "1", "error": f[3] or None}
     elif f[0] == "A":
-        name, group, label, cap, port, up, cname, loc, probed, icon, https, setup, desc = f[1:14]
+        name, group, label, cap, port, up, cname, loc, probed, icon, https, setup, files, desc = f[1:15]
         app = {"name": name, "group": group, "label": label, "capability": cap or None,
                "port": int(port), "up": up == "1", "container": cname, "description": desc}
         if loc:
             app["local"] = {"state": loc, "probed": probed == "1"}
         if group == "frontend":
-            app.update(icon=icon, https_port=int(https) if https else None, https_setup=setup)
+            app.update(icon=icon, https_port=int(https) if https else None, https_setup=setup,
+                       files=files or None)
         out["apps"].append(app)
     elif f[0] == "W":
         out["warnings"].append(f[1])
@@ -1293,7 +1337,12 @@ start_one() {
       return 1
     fi
   fi
-  echo "==> starting $a …"; start_app "$a"
+  echo "==> starting $a …"
+  # A frontend whose start script failed says why (frontend_start) and isn't waited for.
+  # Backends' scripts keep their old meaning: the health wait decides.
+  if ! start_app "$a" && [[ " ${FRONTENDS[*]} " == *" $a "* ]]; then
+    echo "  ${C_RED}✗${C_OFF} $a did not start"; return 1
+  fi
   if wait_up "$a" "$([[ $a == koboldcpp ]] && echo 60 || echo 30)"; then
     local note=""
     [[ "${KIND[$a]}" == proc ]] && note=" ${C_DIM}(pid $(port_pid "${PORT[$a]}"))${C_OFF}"
@@ -1678,12 +1727,24 @@ check_prereqs() {
     warn "host.env is invalid (see the message above) — fix $HOST_ENV_FILE"; return 1
   fi
   ok "host profile: GPU ${HOST_GPU}, LLM runtime ${HOST_LLM_BACKEND}$([ -n "$HOST_BIND" ] && echo ", ports on $HOST_BIND only")$([ -f "$HOST_ENV_FILE" ] || echo " (detected; no host.env)")"
+  check_user_root
   case "$HOST_GPU" in
     nvidia) check_gpu_nvidia || bad=1 ;;
     amd)    check_gpu_amd || bad=1 ;;
     *)      warn "no GPU found (no NVIDIA CDI spec, no /dev/kfd) — the backends would run on the CPU"; bad=1 ;;
   esac
   return $bad
+}
+
+# The user data root, read-only: where it is, and a second casing of it beside it (two roots
+# that differ by case would split the user's files).
+check_user_root() {
+  if [ -z "$HOST_USER_ROOT" ]; then warn "$HOST_USER_ROOT_ERR"; return; fi
+  local other
+  ok "user data: $HOST_USER_ROOT$([ -d "$HOST_USER_ROOT" ] || echo " (not created yet)")"
+  other="$(find "$(dirname "$HOST_USER_ROOT")" -mindepth 1 -maxdepth 1 -iname "$(basename "$HOST_USER_ROOT")" \
+             ! -name "$(basename "$HOST_USER_ROOT")" 2>/dev/null | head -1)"
+  [ -z "$other" ] || warn "$other differs from the user data root $HOST_USER_ROOT only by case: keep one"
 }
 
 check_gpu_nvidia() {

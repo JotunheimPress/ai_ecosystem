@@ -25,6 +25,12 @@ releases*).
 - World Builder (beta) is back on the official frontends now that its repo is public (MIT):
   Godot VR scene generation from a prompt. `stack frontend add world-builder`, or Install on the
   dashboard, gets its newest release, v0.3.0 today (port 7880, uses text and decisions).
+- **Your files have one home: `~/jotunheimPress`.** Every frontend is told where it is
+  (`JOTUNHEIM_USER_ROOT`), from a terminal or the dashboard, and keeps what you make there in
+  `~/jotunheimPress/<frontend>/<project>/`: a World Builder scene is a Godot project you open from
+  there. The stack creates the folder; `stack doctor` shows it; each frontend's card shows its
+  folder; removing a frontend keeps its files. `USER_ROOT=` in `host.env` moves it. The frontend
+  template and the wiki show frontend authors how to use it.
 
 ### Changed
 
@@ -38,6 +44,9 @@ releases*).
 - Installing a frontend fetches its git submodules. World Builder vendors drawio as one, so its
   image build failed after Install. `stack frontend update` fetches them for an install made
   before this fix, and rebuilds it.
+- A frontend whose start script fails now says why, in `stack <name>` and on the dashboard,
+  instead of "did not come up" and a "no such container" from its logs, and the stack doesn't
+  wait 30 seconds for it.
 - `stack version` exits 0. It exited 1 whenever `--check` wasn't given, so a script testing it saw a failure.
 
 ## 1.7.0 — 2026-12-04
