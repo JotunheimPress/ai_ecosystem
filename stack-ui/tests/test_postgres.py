@@ -146,6 +146,9 @@ def test_install_sets_up_postgres(stack, tmp_path, target):
     run, eco = stack
     home = tmp_path / "home"
     home.mkdir()
+    # `all` and `backends` also clone ComfyUI's custom nodes: no network in a unit test.
+    (tmp_path / "bin" / "git").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "bin" / "git").chmod(0o755)
     run("install", target, HOME=str(home), POSTGRES_STATE=str(eco / "postgres"))
     assert (eco / "postgres" / "clients").is_dir()
 
