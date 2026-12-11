@@ -35,7 +35,7 @@ mkdir -p "$SCRIPT_DIR/data"
 ROOT="${JOTUNHEIM_USER_ROOT:-$HOME/jotunheimPress}"
 mkdir -p "$ROOT"
 
-# The shared database is optional: pass its settings only when `stack db add` has written them.
+# Pass the database's settings only when `stack db add` has written them for this app.
 DB_ARGS=()
 DB_ENV="$ECO/postgres/clients/$APP_DB.env"
 [[ -f $DB_ENV ]] && DB_ARGS=(--env-file "$DB_ENV")

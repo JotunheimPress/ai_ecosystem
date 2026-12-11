@@ -33,7 +33,7 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - **D-4: Reached only on `ai-net`, as `postgres:5432`. No host port, not through the router.** The
   router is HTTP; nothing on the host needs it, and `stack db shell` covers people. If wrong: one
   `-p 127.0.0.1:…` line. (Claude)
-- **D-5: Set up on request, with `stack install postgres`.** It is not part of `install all`, and
+- **D-5: Set up on request, with `stack install postgres`.** *Replaced by D-18 (2026-12-11).* It is not part of `install all`, and
   `stack up` skips it until then, so an upgrade doesn't give everyone a database they don't use.
   The marker is the directory `$ECO/postgres/`. (Claude)
 - **D-6: An *owner* is a login role with its own schema, inside a database.** By default the
@@ -52,6 +52,10 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - **D-11: Database commands are terminal-only.** The dashboard shows state, start, stop and logs. (Claude)
 - **D-15: The dashboard's Stop backends button runs `stack off`,** so it leaves Postgres running too. (user)
 - **D-12: The catalog capability is `database`, the label "Database".** (Claude)
+- **D-18: Mimir is required** (2026-12-11, replaces D-5). `install all` and `install backends` set
+  it up; it is always a backend, so before it is set up it shows as down and `stack doctor` warns,
+  and `stack up` (or `stack postgres`) sets it up first, so an updated machine needs no step. Not set up still means no container of ours: status reads it down and
+  `down` doesn't stop a container of that name (D-14). (user; how, Claude)
 
 ## Open questions
 

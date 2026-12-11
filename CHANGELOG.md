@@ -37,6 +37,10 @@ releases*).
 
 ### Changed
 
+- **Mimir, the database, is required.** `stack install` (and `install backends`) now sets it up
+  with the other backends, and the dashboard always shows its card. On a machine installed before
+  this, the next `stack up` sets it up (it needs the network once, for the image); until then it
+  shows as down and `stack doctor` warns.
 - The product is now **Pantheon AI Ecosystem**: the dashboard, `stack version`, the README and the
   wiki say so. The repo, the `stack` command and every name you type are unchanged.
 - New screenshots of the dashboard in the README and the wiki (Overview, Frontends, VRAM planner,
