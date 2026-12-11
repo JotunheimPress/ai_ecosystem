@@ -21,6 +21,11 @@ ECO="${AI_ECOSYSTEM:-$(dirname "$(dirname "$SCRIPT_DIR")")}"
 STATE="${POSTGRES_STATE:-$ECO/postgres}"
 # The container's name, and the one-time move from its old name (names.sh, D-19).
 . "${SCRIPT_DIR}/names.sh"
+# Starting (and setting up) is one command at a time, held to the end, so no other command can
+# move or start Mimir meanwhile; --check only reads.
+if [[ ${1:-} != --check && -d ${STATE} ]] && ! pg_lock "${STATE}" "${POSTGRES_LOCK_WAIT:-300}"; then
+  echo "Postgres: another stack command has been starting it for 5 minutes; try again" >&2; exit 1
+fi
 pg_rename_legacy "${STATE}"     # sets PG_CONTAINER to the old name while ours can't be moved
 CONTAINER_NAME="${PG_CONTAINER}"
 VOLUME="${POSTGRES_VOLUME:-ai-stack-postgres}"
@@ -56,9 +61,9 @@ RUN_ARGS=(
 )
 CONFIG_HASH="$(printf '%s\n' "${RUN_ARGS[@]}" | sha256sum | cut -c1-16)"
 
-# legacy_ours: a container of ours under the old name while we are about to use the new one. It
-# can't normally happen (names.sh keeps the old name then); checked so that two servers never
-# open one volume.
+# legacy_ours: a container of ours under the old name beside the one we use (an interrupted move:
+# names.sh then picks the new one). Stopped before anything starts, so two servers never open one
+# volume.
 legacy_ours() { [[ -n ${PG_LEGACY_CONTAINER} && ${PG_LEGACY_CONTAINER} != "${CONTAINER_NAME}" ]] \
   && podman container exists "${PG_LEGACY_CONTAINER}" 2>/dev/null && pg_ours "${PG_LEGACY_CONTAINER}"; }
 
@@ -86,7 +91,8 @@ if [[ $MODE == check ]]; then
   if ! podman volume exists "${VOLUME}"; then echo "Postgres volume ${VOLUME} is missing — its data is gone or was renamed"; exit 1; fi
   if ! podman secret inspect "${SECRET}" >/dev/null 2>&1; then echo "Postgres secret ${SECRET} is missing — stack install postgres"; exit 1; fi
   if ! podman image exists "${IMAGE}"; then echo "Postgres image missing — stack install postgres"; exit 1; fi
-  if legacy_ours; then echo "Postgres runs under its old name ${PG_LEGACY_CONTAINER} — stack restart postgres"; exit 1; fi
+  if legacy_ours; then echo "Mimir's old container ${PG_LEGACY_CONTAINER} is still there beside ${CONTAINER_NAME} — stack restart postgres"; exit 1; fi
+  if clash="$(pg_alias_clash "${NET}")"; then echo "Postgres: ${clash}"; exit 1; fi
   case "$(status) $(label)" in
     "running ${CONFIG_HASH}") echo "Postgres running, current config"; exit 0 ;;
     running\ *) echo "Postgres runs an older config — stack restart postgres" ;;
@@ -145,13 +151,16 @@ fi
 
 podman network exists "${NET}" || podman network create "${NET}" >/dev/null
 echo "Starting Postgres as ${CONTAINER_NAME} — postgres:5432 on ${NET}"
+# Without the lock's file: podman's monitor (conmon) outlives this script, and an inherited lock
+# would be held for as long as the container runs.
 podman run -d --name "${CONTAINER_NAME}" --label "ai-stack.config=${CONFIG_HASH}" \
-    "${RUN_ARGS[@]}" >/dev/null
+    "${RUN_ARGS[@]}" >/dev/null {PG_LOCK_FD}>&-
 
 # Up to two minutes: after a crash it replays its log before it accepts connections.
 for _ in $(seq 1 120); do
   if podman exec "${CONTAINER_NAME}" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; then
     : > "${INITIALIZED}"
+    if clash="$(pg_alias_clash "${NET}")"; then echo "Warning: ${clash}" >&2; fi
     echo "==> Postgres up. Logs: podman logs -f ${CONTAINER_NAME}"; exit 0
   fi
   [ "$(status)" = exited ] && break

@@ -18,9 +18,16 @@ postgres`) on a machine updated without it; until then it shows as down. Plan an
   own databases: `names.sh` (sourced by `stack`, `start.sh` and `db.sh`) renames a container of ours
   still under that name, once and while it runs, and `$ECO/postgres/renamed` records it was looked
   at. Only the real names: with `POSTGRES_CONTAINER` set it renames nothing unless
-  `POSTGRES_LEGACY_CONTAINER` is set too, so a test can never take the real one. If the rename fails,
-  `start.sh` stops and removes the old one before starting the new one: never two servers on one
-  volume.
+  `POSTGRES_LEGACY_CONTAINER` is set too, so a test can never take the real one. While ours can't
+  be moved (someone else's `postgres-local`, a failed rename), every command keeps using it under
+  the old name and tries again next time; if both names are ours, the new one wins and `start.sh`
+  stops the old one before it starts anything: never two servers on one volume.
+- **One command at a time** moves or starts it: `$ECO/postgres/.lock` (flock), held by `start.sh`
+  to its end and by the rename for its moment. `podman run -d` gets the lock's file closed
+  (`{PG_LOCK_FD}>&-`), or podman's monitor would hold it for the container's life.
+  `POSTGRES_LOCK_WAIT` shortens the waits, for tests.
+- **Someone else's `postgres` on ai-net** answers the same name as Mimir's alias: `start.sh` warns,
+  and `--check` (so `stack doctor`) reports it.
 - **It replaces only its own container**, known by the `ai-stack.config` label.
 - **Stop before remove**, 60 s: `podman rm -f` alone can kill it mid-write.
 - **No host port, no router.** People get in with `podman exec`, over the socket.

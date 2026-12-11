@@ -65,7 +65,7 @@ backups are in the folder you moved) and `stack db use`.
 December 2026 it was `postgres`, and the stack renames its own on the next command). The stack
 replaces only its own: rename or remove yours, then run `stack postgres`. A container of your own
 called `postgres` is fine, but if it is on `ai-net` too, apps asking for `postgres:5432` may reach it
-instead of Mimir: keep it off `ai-net`.
+instead of Mimir: keep it off `ai-net`. `stack doctor` says so when it finds one.
 
 **`stack doctor`: no database backup in the last 48 hours.** Backups are skipped while Postgres is
 down. Otherwise see `journalctl --user -u ai-stack-db-backup`, and make one now with `stack db backup`. A
