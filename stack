@@ -44,7 +44,7 @@
 #   stack install [target]  one-time setup: build backend images, create the network,
 #                           install the systemd unit, link onto PATH. Idempotent.
 #                           all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
-#                           (postgres, the shared database, is optional: only by name)
+#                           (all and backends include postgres, Mimir, the shared database)
 #   stack doctor          check prerequisites + what's installed, change nothing
 #   stack version [--check]  the Pantheon AI Ecosystem release (VERSION) and the checkout's commit;
 #                           --check: is a newer release tagged on GitHub? (asks via git, so
@@ -104,15 +104,15 @@ user_root_load "$ECO" || true
 # and `stack up` would reload models that were already serving.
 # Oracle, the text service (TEXT_SERVICE_PLAN.md), comes right after it: KoboldCPP is read
 # through Oracle once text goes through it, so Oracle has to be up before KoboldCPP is checked.
-# Postgres is optional (POSTGRES_PLAN.md): a backend only once `stack install postgres` has set it
-# up, which its state directory records. Until then it is in no list, no status and no `up`.
+# Postgres (Mimir) is required (POSTGRES_PLAN.md, D-18): always a backend, so a machine where
+# `stack install` hasn't set it up yet shows it down and `stack up` fails until it is.
 # Oracle is installed by `install all`, but a checkout updated and not yet re-installed has no
 # $ORACLE_STATE, and then Oracle is left out the same way (D-10), so text keeps going direct.
 PG_STATE="${POSTGRES_STATE:-$ECO/postgres}"
 ORACLE_STATE="${ORACLE_STATE:-$ECO/oracle}"
 BACKENDS=(router)
 [[ -d $ORACLE_STATE ]] && BACKENDS+=(oracle)
-[[ -d $PG_STATE ]] && BACKENDS+=(postgres)
+BACKENDS+=(postgres)
 BACKENDS+=(koboldcpp comfyui fortuna)
 FRONTENDS=()   # filled from the installed repos' frontend.json by load_frontends
 # Control apps are shown and startable like the rest, but deliberately excluded from
@@ -1058,8 +1058,9 @@ is_up() {
     local b; b=$(curl -sf --max-time 3 "${HEALTH[$1]}" 2>/dev/null) \
       && ! [[ $b =~ \"(koboldcpp/)?inactive\" ]]
   elif [[ $1 == postgres ]]; then
+    # Not set up is down, even if a container of that name answers (it isn't ours, D-14).
     # Over TCP: during first-run setup its server answers on the socket alone.
-    timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
+    [[ -d $PG_STATE ]] && timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
   else
     curl -sf --max-time 3 -o /dev/null "${HEALTH[$1]}" 2>/dev/null
   fi
@@ -1173,6 +1174,8 @@ frontend_start() {
 }
 
 stop_app() {
+  # Not set up means no container of ours: one named `postgres` is someone else's (D-14).
+  [[ $1 == postgres && ! -d $PG_STATE ]] && return 0
   case "${KIND[$1]}" in
     container) podman stop "${CNAME[$1]}" >/dev/null 2>&1 ;;
     proc)
@@ -2024,7 +2027,7 @@ install_fortuna() {
   fortuna_model_check
 }
 
-# Optional, so only on its own name: not part of `install all` or `install backends`.
+# Required (D-18): part of `install all` and `install backends`, and on its own name.
 install_postgres() {
   step "postgres"
   "$SELF/postgres/start.sh" --setup || { warn "setup failed"; return 1; }
@@ -2145,7 +2148,10 @@ cmd_install() {
     [[ "$t" == fortuna ]] && { echo "${C_B}Backends${C_OFF}"; ensure_net; }
     install_fortuna || rc=1
   fi
-  if [[ "$t" == postgres ]]; then echo "${C_B}Backends${C_OFF}"; ensure_net; install_postgres || rc=1; fi
+  if [[ "$t" == all || "$t" == backends || "$t" == postgres ]]; then
+    [[ "$t" == postgres ]] && { echo "${C_B}Backends${C_OFF}"; ensure_net; }
+    install_postgres || rc=1
+  fi
   if [[ "$t" == all || "$t" == stackui ]]; then
     echo "${C_B}Pantheon AI Ecosystem${C_OFF}"; install_stackui || rc=1
   fi
@@ -2176,7 +2182,7 @@ cmd_doctor() {
     local pg; if pg="$("$SELF/postgres/start.sh" --check 2>&1)"; then ok "$pg"; else warn "$pg"; fi
     db_backup_check
   else
-    echo "  ${C_DIM}- database not set up (optional) — stack install postgres${C_OFF}"
+    warn "Mimir, the database, is not set up — stack install postgres"
   fi
   case "$(stackui_image_state)" in
     current) ok "$IMG_STACKUI" ;;

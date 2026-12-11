@@ -128,14 +128,26 @@ def _apps(r):
     return {a["name"]: a for a in json.loads(r.stdout)["apps"]}
 
 
-def test_not_set_up_postgres_is_nowhere(stack):
+def test_not_set_up_postgres_is_required_and_down(stack):
+    """Mimir is required (D-18): listed and down before it is set up, and `up` fails for it."""
     run, _ = stack
-    r, log = run("status", "--json")
-    assert list(_apps(r)) == ["router", "koboldcpp", "comfyui", "fortuna", "stackui"]
-    assert "pg_isready" not in log
+    r, _ = run("status", "--json")
+    assert list(_apps(r)) == ["router", "postgres", "koboldcpp", "comfyui", "fortuna", "stackui"]
+    assert not _apps(r)["postgres"]["up"]
     r, _ = run("postgres")
     assert r.returncode == 1 and "stack install postgres" in r.stdout
-    assert "postgres" not in run("down", "backends")[0].stdout
+    _, log = run("down", "backends")
+    assert "stop fortuna-local" in log and "stop postgres" not in log   # nothing of ours to stop
+    assert "Mimir, the database, is not set up" in run("doctor")[0].stdout
+
+
+@pytest.mark.parametrize("target", ["all", "backends", "postgres"])
+def test_install_sets_up_postgres(stack, tmp_path, target):
+    run, eco = stack
+    home = tmp_path / "home"
+    home.mkdir()
+    run("install", target, HOME=str(home), POSTGRES_STATE=str(eco / "postgres"))
+    assert (eco / "postgres" / "clients").is_dir()
 
 
 def test_set_up_postgres_is_a_backend(stack):

@@ -224,7 +224,7 @@ may be on another machine. Text goes through [Oracle's text API](text-api.md); d
 
 ## The database
 
-**Mimir**, PostgreSQL 18 with pgvector, is optional and shared: each app gets an **owner**, its own
+**Mimir**, PostgreSQL 18 with pgvector, is part of every stack and shared: each app gets an **owner**, its own
 login and schema. Use it when your app's state outgrows files in `data/`; otherwise `data/` is
 simpler.
 
@@ -232,7 +232,7 @@ simpler.
 screens):
 
 ```bash
-stack install postgres     # once per machine, if it isn't set up
+stack install postgres     # only on a machine installed before Mimir was required
 stack db add my_app        # a login, a schema and a database, all named my_app
 ```
 
@@ -257,7 +257,7 @@ already in `public`.
 
 **In the app:**
 
-- Treat the database as optional: with no `DATABASE_URL`, tell the user to run
+- Don't assume your owner exists: with no `DATABASE_URL`, tell the user to run
   `stack db add my_app` (or fall back to `data/`), rather than failing to start.
 - Retry the first connection for a while: after a reboot Postgres may still be recovering.
 - Reconnect when a connection drops; Postgres can be restarted under you.

@@ -73,7 +73,7 @@ volume_lost() {
 }
 
 if [[ $MODE == check ]]; then
-  if [ ! -d "${STATE}" ]; then echo "Postgres not set up (optional) — stack install postgres"; exit 1; fi
+  if [ ! -d "${STATE}" ]; then echo "Postgres not set up — stack install postgres"; exit 1; fi
   if ! podman volume exists "${VOLUME}"; then echo "Postgres volume ${VOLUME} is missing — its data is gone or was renamed"; exit 1; fi
   if ! podman secret inspect "${SECRET}" >/dev/null 2>&1; then echo "Postgres secret ${SECRET} is missing — stack install postgres"; exit 1; fi
   if ! podman image exists "${IMAGE}"; then echo "Postgres image missing — stack install postgres"; exit 1; fi

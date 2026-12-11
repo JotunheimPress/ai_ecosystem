@@ -89,10 +89,11 @@ sees changes.
   it. Engine: JevK5 (a GGUF) on the official llama.cpp server image, pinned by digest. Named
   `fortuna` everywhere (not after its engine) so the engine can be swapped. State in
   `$ECO/fortuna/` (models/, fortuna.env). See `fortuna/CLAUDE.md`.
-- `postgres/` — the **shared database**, optional: PostgreSQL 18 + pgvector as `postgres:5432` on ai-net
+- `postgres/` — the **shared database**, required (D-18): PostgreSQL 18 + pgvector as `postgres:5432` on ai-net
   only, with a login and schema per app (`stack db`) and daily backups
-  (`ai-stack-db-backup.service`/`.timer`, templates like the one above). Absent from status, `up` and the
-  dashboard until `stack install postgres`. State in `$ECO/postgres/`, data in the volume
+  (`ai-stack-db-backup.service`/`.timer`, templates like the one above). Set up by `stack install`
+  (all, backends or postgres); until then it shows as down, `stack up` fails for it and `doctor`
+  warns, and a container of that name isn't stopped (it isn't ours). State in `$ECO/postgres/`, data in the volume
   `ai-stack-postgres`. See `postgres/CLAUDE.md`.
 - `comfyui/` — the **canonical** ComfyUI recipe, same shape as `koboldcpp/`: `Containerfile`
   (ubuntu:24.04 + cu130 torch + ComfyUI cloned at a pinned tag), `start.sh`, `.containerignore`,
@@ -131,7 +132,7 @@ stack db add|list|show|rotate|drop|use|shell|backup|restore  # the shared databa
 stack install      # one-time setup, idempotent: build backend images, create ai-net,
                    #   install the systemd unit, link onto PATH.
                    #   targets: all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path
-                   #   (postgres only when named: all and backends leave it out)
+                   #   (all and backends include postgres)
 stack doctor       # check prerequisites + what's installed; changes nothing
 ```
 
@@ -146,7 +147,7 @@ Typical: `stack up` (backends) → `stack` and pick a frontend, or `stack compan
 | koboldcpp  | container | (via router) | —        | `~/Development/ai_ecosystem/koboldcpp/start.sh` (detached, on `ai-net`, container `koboldcpp-local`) |
 | comfyui    | container | (via router) | —        | `ai-stack/comfyui/start.sh` (detached, on `ai-net`, container `comfyui-local`) |
 | fortuna    | container | (via router) | — | `ai-stack/fortuna/start.sh` (container `fortuna-local`) — typed decisions, `http://fortuna:8009/v1/systemone` on ai-net; models from `fortuna/models.table`, fetched only by `stack fortuna-model fetch` and sha256-verified; `stack doctor` reports the configured one (`fortuna/CLAUDE.md`) |
-| postgres | container | none (ai-net only) | — | `ai-stack/postgres/start.sh` — optional, once set up; started by `stack up`, left running by `stack off`, stopped by `stack down backends` and `stack down` |
+| postgres | container | none (ai-net only) | — | `ai-stack/postgres/start.sh` — required; started by `stack up`, left running by `stack off`, stopped by `stack down backends` and `stack down` |
 | *frontends* | container | from `frontend.json` | varies | whatever is installed — see below. Today: `companion` 7861, `ai-story-maker` 7860, `iguana_studio` 7862, `nocturne` 7864 |
 
 ## Topology

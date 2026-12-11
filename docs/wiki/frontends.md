@@ -175,7 +175,7 @@ podman run … --env-file "$ECO/postgres/clients/my_app.env" …
 It sets `DATABASE_URL`, the usual `PG*` variables (`PGHOST`, `PGPASSWORD`, …) and `PGSCHEMA`, so most
 libraries need no configuration. `$ECO` here is the folder your repo is in.
 
-- The database is optional: check that the file exists, and say to run `stack db add my_app` when it doesn't.
+- Your owner may not exist yet: check that the file exists, and say to run `stack db add my_app` when it doesn't.
 - Retry the first connection. The stack starts it before the frontends, but it may still be recovering.
 - Reconnect when a connection drops, and do your own migrations, inside your schema.
 - `stack frontend remove` leaves the data in the database; `stack db drop my_app` removes it.

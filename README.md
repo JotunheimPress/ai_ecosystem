@@ -28,7 +28,7 @@ Its source is [`docs/wiki/`](docs/wiki/README.md), published with `docs/publish-
 | Text | **Oracle**, the stack's text service, in front of **KoboldCPP** (GGUF models) | `http://oracle:5001` (or `http://koboldcpp:5001`) | `localhost:5001` |
 | Image and sound | **ComfyUI** | `http://comfyui:8188` | `localhost:8188` (8189 where `host.env` sets `COMFYUI_PORT`) |
 | Decisions | **Fortuna**: yes/no, choice and score answers as calibrated probabilities | `http://fortuna:8009` | `127.0.0.1:8009` |
-| Database (optional) | **PostgreSQL** with pgvector, a login and schema per app | `postgres:5432` | `stack db shell` |
+| Database | **PostgreSQL** with pgvector, a login and schema per app | `postgres:5432` | `stack db shell` |
 
 Every AI request goes through the **router** (nginx), which owns those names and ports. Frontends
 never need to know which copy serves them, and text can be moved to another machine with

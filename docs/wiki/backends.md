@@ -40,10 +40,11 @@ builds the image if needed, runs the container detached on `ai-net` with
 - Notes: [`fortuna/CLAUDE.md`](../../fortuna/CLAUDE.md). How the apps use it: [Decision models](decision-models.md);
   results per app: [`fortuna/USE_CASES.md`](../../fortuna/USE_CASES.md).
 
-## Mimir: Postgres (shared database, optional): [`postgres/`](../../postgres/)
+## Mimir: Postgres (shared database, required): [`postgres/`](../../postgres/)
 
 - PostgreSQL 18 + pgvector, pinned by digest, as `postgres:5432` on `ai-net` only: no host port and
-  no router. Nothing exists until it is set up:
+  no router. Required: `stack install` sets it up with the other backends, and until it is set
+  up it shows as down and `stack up` fails for it. On a machine installed before it was required:
 
   ```bash
   stack install postgres   # volume, superuser secret, state directory, daily backup timer
