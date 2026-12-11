@@ -24,8 +24,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ECO="${AI_ECOSYSTEM:-$(dirname "$(dirname "$SCRIPT_DIR")")}"
 STATE="${POSTGRES_STATE:-$ECO/postgres}"
 . "${SCRIPT_DIR}/names.sh"     # the container's name (D-19)
+pg_rename_legacy "${STATE}"     # first: while ours can't be moved, PG_CONTAINER is its old name
 C="${PG_CONTAINER}"
-pg_rename_legacy "${STATE}"
 CLIENTS="${STATE}/clients"
 BACKUPS="${STATE}/backups"
 

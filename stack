@@ -391,7 +391,8 @@ CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 # staged clone's checked manifest instead.
 frontend_catalog() {
   local builtin_ports="${PORT[router]} ${PORT[comfyui]} ${PORT[fortuna]} ${PORT[stackui]}"
-  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} ${CNAME[postgres]} ${CNAME[oracle]} ${CNAME[stackui]}"
+  # postgres is Mimir's alias on ai-net and its old name, postgres-local its name (D-19).
+  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} postgres postgres-local ${CNAME[oracle]} ${CNAME[stackui]}"
   # stdin carries this script (python3 -), so the installed list travels in the environment.
   local installed; installed="$(cat)"
   INSTALLED="$installed" python3 - "$CATALOG" "$STACK_VERSION" "$ECO" "$builtin_ports" "$builtin_names" "$@" \

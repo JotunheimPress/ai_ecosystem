@@ -37,7 +37,7 @@ echo "$*" >> {f}/log
 case "$1 $2" in
   "volume exists") [ -e {f}/volume ] ;;
   "container exists") [ -e {f}/engine-down ] && exit 125; [ -e {f}/container-$3 ] ;;
-  "inspect -f") case "$3" in *Labels*) cat {f}/label-$4 2>/dev/null ;; *) echo running ;; esac ;;
+  "inspect -f") case "$3" in *Labels*) cat {f}/label-$4 2>/dev/null || true ;; *) echo running ;; esac ;;
   "run --rm") [ -e {f}/data ] ;;
   *) if [ "$1" = rename ]; then
        [ -e {f}/rename-fails ] && exit 1
@@ -128,15 +128,33 @@ def test_someone_elses_postgres_is_never_renamed_or_stopped(fake):
     assert "--name postgres-local" in log and (state / "renamed").exists()
 
 
-def test_a_failed_rename_stops_the_old_one_before_the_new_one_starts(fake):
+def test_a_failed_rename_keeps_using_the_old_name(fake):
     env, f, state = fake
     state.mkdir(), (f / "volume").touch(), _old_container(f), (f / "rename-fails").touch()
-    assert "old name postgres" in _run(env, "--check").stdout
     r = _run(env)
     assert r.returncode == 0, r.stderr
     log = _log(f)
-    assert log.index("stop -t 60 postgres\n") < log.index("rm -f postgres\n") < log.index("run -d")
-    assert not (state / "renamed").exists()   # asked again next time
+    assert "--name postgres " in log and "--name postgres-local" not in log
+    assert not (state / "renamed").exists()                         # tried again next time
+
+
+def test_someone_elses_postgres_local_leaves_ours_running_where_it_is(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f), (f / "container-postgres-local").touch()
+    r = _run(env)
+    assert r.returncode == 0, r.stderr
+    assert "in the way" in r.stderr and not (state / "renamed").exists()
+    log = _log(f)
+    assert "rename" not in log and "--name postgres " in log
+    assert "stop -t 60 postgres-local" not in log and "rm -f postgres-local" not in log
+
+
+def test_db_finds_ours_under_the_old_name_when_it_cant_be_moved(fake):
+    env, f, state = fake
+    state.mkdir(), _old_container(f), (f / "rename-fails").touch()
+    subprocess.run([str(START.parent / "db.sh"), "list"], env={**os.environ, **env}, text=True,
+                   capture_output=True, timeout=60)
+    assert "exec -i -u postgres postgres psql" in _log(f)
 
 
 def test_an_unreachable_engine_is_asked_again(fake):
@@ -390,3 +408,29 @@ def test_live_the_old_name_moves_while_it_runs_and_keeps_its_data(pg):
         assert _sql(n, "select id from t") == "7"
     finally:
         subprocess.run(["podman", "rm", "-f", "-t", "5", old], capture_output=True)
+
+
+def test_stack_finds_ours_under_the_old_name_when_it_cant_be_moved(stack, tmp_path):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    log = tmp_path / "log"
+    (tmp_path / "bin" / "podman").write_text(f"""#!/bin/sh
+echo "$*" >> {log}
+case "$1 $2" in
+  "container exists") [ "$3" = postgres ] ;;
+  "inspect -f") echo old ;;
+  rename*) exit 1 ;;
+esac
+exit 0
+""")
+    _, out = run("status", "--json")
+    assert "exec postgres pg_isready" in out and "exec postgres-local" not in out
+    _, out = run("down", "postgres")
+    assert "stop postgres\n" in out
+    assert not (eco / "postgres" / "renamed").exists()
+
+
+def test_no_frontend_may_take_mimirs_names():
+    src = STACK.read_text()
+    line = next(ln for ln in src.splitlines() if "local builtin_names=" in ln)
+    assert " postgres " in line and " postgres-local " in line

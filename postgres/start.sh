@@ -21,6 +21,7 @@ ECO="${AI_ECOSYSTEM:-$(dirname "$(dirname "$SCRIPT_DIR")")}"
 STATE="${POSTGRES_STATE:-$ECO/postgres}"
 # The container's name, and the one-time move from its old name (names.sh, D-19).
 . "${SCRIPT_DIR}/names.sh"
+pg_rename_legacy "${STATE}"     # sets PG_CONTAINER to the old name while ours can't be moved
 CONTAINER_NAME="${PG_CONTAINER}"
 VOLUME="${POSTGRES_VOLUME:-ai-stack-postgres}"
 SECRET="${POSTGRES_SECRET:-ai-stack-postgres}"
@@ -55,11 +56,11 @@ RUN_ARGS=(
 )
 CONFIG_HASH="$(printf '%s\n' "${RUN_ARGS[@]}" | sha256sum | cut -c1-16)"
 
-# A container of ours still under the old name: renamed now, while it runs (names.sh).
-pg_rename_legacy "${STATE}"
-# legacy_ours: our container is still under its old name (the rename failed or was refused).
-legacy_ours() { [[ -n ${PG_LEGACY_CONTAINER} ]] && podman container exists "${PG_LEGACY_CONTAINER}" 2>/dev/null \
-  && pg_ours "${PG_LEGACY_CONTAINER}"; }
+# legacy_ours: a container of ours under the old name while we are about to use the new one. It
+# can't normally happen (names.sh keeps the old name then); checked so that two servers never
+# open one volume.
+legacy_ours() { [[ -n ${PG_LEGACY_CONTAINER} && ${PG_LEGACY_CONTAINER} != "${CONTAINER_NAME}" ]] \
+  && podman container exists "${PG_LEGACY_CONTAINER}" 2>/dev/null && pg_ours "${PG_LEGACY_CONTAINER}"; }
 
 MODE=run
 case "${1:-}" in
@@ -117,7 +118,14 @@ podman secret inspect "${SECRET}" >/dev/null 2>&1 \
 podman image exists "${IMAGE}" \
   || { echo "Postgres image missing — run: stack install postgres" >&2; exit 1; }
 
-# Never two servers on one volume: our old container goes first if it couldn't be renamed.
+# Only ever replace ours: anything else under this name is someone else's. Checked before anything
+# is stopped, so a refusal leaves the running database alone.
+if podman container exists "${CONTAINER_NAME}" && [ -z "$(label)" ]; then
+  echo "A container named '${CONTAINER_NAME}' exists that ai-stack did not create; it was left alone." >&2
+  echo "Rename it (podman rename ${CONTAINER_NAME} NEWNAME), then try again." >&2
+  exit 1
+fi
+# Never two servers on one volume: our old container goes first.
 if legacy_ours; then
   echo "Replacing Mimir's old container ${PG_LEGACY_CONTAINER} with ${CONTAINER_NAME}"
   podman stop -t "${STOP_TIMEOUT}" "${PG_LEGACY_CONTAINER}" >/dev/null 2>&1 || true
@@ -125,12 +133,6 @@ if legacy_ours; then
 fi
 
 if podman container exists "${CONTAINER_NAME}"; then
-  # Only ever replace ours: anything else under this name is someone else's.
-  if [ -z "$(label)" ]; then
-    echo "A container named '${CONTAINER_NAME}' exists that ai-stack did not create; it was left alone." >&2
-    echo "Rename it (podman rename ${CONTAINER_NAME} NEWNAME), then try again." >&2
-    exit 1
-  fi
   # Stopped first, with time to finish: `rm -f` alone could kill it mid-write.
   podman stop -t "${STOP_TIMEOUT}" "${CONTAINER_NAME}" >/dev/null 2>&1 || true
   podman rm -f "${CONTAINER_NAME}" >/dev/null
