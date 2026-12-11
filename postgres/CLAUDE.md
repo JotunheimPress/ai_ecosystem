@@ -4,8 +4,8 @@ Branded **Mimir** wherever a person reads it (dashboard card, `stack status`); `
 `postgres:5432` and `postgres/` stay the names you type and the code uses.
 
 PostgreSQL 18 + pgvector for frontends and services on `ai-net`, as `postgres:5432`. Required
-(D-18): `stack install` (all, backends or postgres) sets it up, and until then it shows as down and
-`stack up` fails for it. Plan and decisions: `POSTGRES_PLAN.md`.
+(D-18): `stack install` (all, backends or postgres) sets it up, and so does `stack up` (or `stack
+postgres`) on a machine updated without it; until then it shows as down. Plan and decisions: `POSTGRES_PLAN.md`.
 
 - **`start.sh --setup`** pulls the image and creates the volume, the superuser secret and
   `$ECO/postgres/`; the directory comes last, because its existence means "set up".

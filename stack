@@ -1298,8 +1298,14 @@ print(json.dumps(out))
 
 start_one() {
   local a=$1
+  # Mimir is required (D-18): a machine updated without `stack install postgres` sets it up here,
+  # the way that command would (an idempotent setup, then the daily backups).
   if [[ $a == postgres && ! -d $PG_STATE ]]; then
-    echo "  ${C_RED}✗${C_OFF} postgres is not set up — run: stack install postgres"; return 1
+    echo "==> Mimir, the database, is not set up — setting it up"
+    if ! "$SELF/postgres/start.sh" --setup || [[ ! -d $PG_STATE ]]; then
+      echo "  ${C_RED}✗${C_OFF} postgres could not be set up — run: stack install postgres"; return 1
+    fi
+    install_db_backup
   fi
   if [[ $a == oracle && ! -d $ORACLE_STATE ]]; then
     echo "  ${C_RED}✗${C_OFF} oracle is not installed — run: stack install oracle"; return 1

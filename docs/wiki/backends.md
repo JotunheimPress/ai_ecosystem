@@ -44,7 +44,8 @@ builds the image if needed, runs the container detached on `ai-net` with
 
 - PostgreSQL 18 + pgvector, pinned by digest, as `postgres:5432` on `ai-net` only: no host port and
   no router. Required: `stack install` sets it up with the other backends, and until it is set
-  up it shows as down and `stack up` fails for it. On a machine installed before it was required:
+  up it shows as down. On a machine installed before it was required, `stack up` sets it up the first
+  time (it needs the network once, for the image), or do it yourself:
 
   ```bash
   stack install postgres   # volume, superuser secret, state directory, daily backup timer

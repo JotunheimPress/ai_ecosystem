@@ -128,17 +128,28 @@ def _apps(r):
     return {a["name"]: a for a in json.loads(r.stdout)["apps"]}
 
 
-def test_not_set_up_postgres_is_required_and_down(stack):
-    """Mimir is required (D-18): listed and down before it is set up, and `up` fails for it."""
-    run, _ = stack
+def test_not_set_up_postgres_is_required_and_down(stack, tmp_path):
+    """Mimir is required (D-18): listed and down before it is set up, and starting it sets it up."""
+    run, eco = stack
     r, _ = run("status", "--json")
     assert list(_apps(r)) == ["router", "postgres", "koboldcpp", "comfyui", "fortuna", "stackui"]
     assert not _apps(r)["postgres"]["up"]
-    r, _ = run("postgres")
-    assert r.returncode == 1 and "stack install postgres" in r.stdout
+    assert "Mimir, the database, is not set up" in run("doctor")[0].stdout
     _, log = run("down", "backends")
     assert "stop fortuna-local" in log and "stop postgres" not in log   # nothing of ours to stop
-    assert "Mimir, the database, is not set up" in run("doctor")[0].stdout
+    home = tmp_path / "home"
+    home.mkdir()
+    r, _ = run("postgres", HOME=str(home))
+    assert r.returncode == 0 and "setting it up" in r.stdout, r.stdout
+    assert (eco / "postgres" / "clients").is_dir()
+    assert (home / ".config" / "systemd" / "user" / "ai-stack-db-backup.timer").is_file()
+
+
+def test_a_failed_setup_is_reported(stack):
+    run, eco = stack
+    (eco / "postgres").write_text("")         # a file where the state directory goes: mkdir fails
+    r, _ = run("postgres")
+    assert r.returncode == 1 and "could not be set up" in r.stdout
 
 
 @pytest.mark.parametrize("target", ["all", "backends", "postgres"])

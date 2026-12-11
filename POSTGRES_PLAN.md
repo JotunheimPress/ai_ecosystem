@@ -53,8 +53,8 @@ starts, checks, backs up and restores it. Moving any app's data onto it is that 
 - **D-15: The dashboard's Stop backends button runs `stack off`,** so it leaves Postgres running too. (user)
 - **D-12: The catalog capability is `database`, the label "Database".** (Claude)
 - **D-18: Mimir is required** (2026-12-11, replaces D-5). `install all` and `install backends` set
-  it up; it is always a backend, so before it is set up it shows as down, `stack up` fails for it
-  and `stack doctor` warns. Not set up still means no container of ours: status reads it down and
+  it up; it is always a backend, so before it is set up it shows as down and `stack doctor` warns,
+  and `stack up` (or `stack postgres`) sets it up first, so an updated machine needs no step. Not set up still means no container of ours: status reads it down and
   `down` doesn't stop a container of that name (D-14). (user; how, Claude)
 
 ## Open questions

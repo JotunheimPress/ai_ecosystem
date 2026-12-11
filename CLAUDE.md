@@ -92,8 +92,8 @@ sees changes.
 - `postgres/` — the **shared database**, required (D-18): PostgreSQL 18 + pgvector as `postgres:5432` on ai-net
   only, with a login and schema per app (`stack db`) and daily backups
   (`ai-stack-db-backup.service`/`.timer`, templates like the one above). Set up by `stack install`
-  (all, backends or postgres); until then it shows as down, `stack up` fails for it and `doctor`
-  warns, and a container of that name isn't stopped (it isn't ours). State in `$ECO/postgres/`, data in the volume
+  (all, backends or postgres); until then it shows as down and `doctor` warns, `stack up` (or `stack
+  postgres`) sets it up first, and a container of that name isn't stopped (it isn't ours). State in `$ECO/postgres/`, data in the volume
   `ai-stack-postgres`. See `postgres/CLAUDE.md`.
 - `comfyui/` — the **canonical** ComfyUI recipe, same shape as `koboldcpp/`: `Containerfile`
   (ubuntu:24.04 + cu130 torch + ComfyUI cloned at a pinned tag), `start.sh`, `.containerignore`,
