@@ -19,7 +19,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ai-stack/postgres -> ai-stack -> the ecosystem root (projects are siblings).
 ECO="${AI_ECOSYSTEM:-$(dirname "$(dirname "$SCRIPT_DIR")")}"
 STATE="${POSTGRES_STATE:-$ECO/postgres}"
-CONTAINER_NAME="${POSTGRES_CONTAINER:-postgres}"
+# The container's name, and the one-time move from its old name (names.sh, D-19).
+. "${SCRIPT_DIR}/names.sh"
+CONTAINER_NAME="${PG_CONTAINER}"
 VOLUME="${POSTGRES_VOLUME:-ai-stack-postgres}"
 SECRET="${POSTGRES_SECRET:-ai-stack-postgres}"
 NET="${POSTGRES_NET:-ai-net}"
@@ -53,6 +55,12 @@ RUN_ARGS=(
 )
 CONFIG_HASH="$(printf '%s\n' "${RUN_ARGS[@]}" | sha256sum | cut -c1-16)"
 
+# A container of ours still under the old name: renamed now, while it runs (names.sh).
+pg_rename_legacy "${STATE}"
+# legacy_ours: our container is still under its old name (the rename failed or was refused).
+legacy_ours() { [[ -n ${PG_LEGACY_CONTAINER} ]] && podman container exists "${PG_LEGACY_CONTAINER}" 2>/dev/null \
+  && pg_ours "${PG_LEGACY_CONTAINER}"; }
+
 MODE=run
 case "${1:-}" in
   --setup) MODE=setup ;;
@@ -77,6 +85,7 @@ if [[ $MODE == check ]]; then
   if ! podman volume exists "${VOLUME}"; then echo "Postgres volume ${VOLUME} is missing — its data is gone or was renamed"; exit 1; fi
   if ! podman secret inspect "${SECRET}" >/dev/null 2>&1; then echo "Postgres secret ${SECRET} is missing — stack install postgres"; exit 1; fi
   if ! podman image exists "${IMAGE}"; then echo "Postgres image missing — stack install postgres"; exit 1; fi
+  if legacy_ours; then echo "Postgres runs under its old name ${PG_LEGACY_CONTAINER} — stack restart postgres"; exit 1; fi
   case "$(status) $(label)" in
     "running ${CONFIG_HASH}") echo "Postgres running, current config"; exit 0 ;;
     running\ *) echo "Postgres runs an older config — stack restart postgres" ;;
@@ -108,8 +117,15 @@ podman secret inspect "${SECRET}" >/dev/null 2>&1 \
 podman image exists "${IMAGE}" \
   || { echo "Postgres image missing — run: stack install postgres" >&2; exit 1; }
 
+# Never two servers on one volume: our old container goes first if it couldn't be renamed.
+if legacy_ours; then
+  echo "Replacing Mimir's old container ${PG_LEGACY_CONTAINER} with ${CONTAINER_NAME}"
+  podman stop -t "${STOP_TIMEOUT}" "${PG_LEGACY_CONTAINER}" >/dev/null 2>&1 || true
+  podman rm -f "${PG_LEGACY_CONTAINER}" >/dev/null
+fi
+
 if podman container exists "${CONTAINER_NAME}"; then
-  # `postgres` is a name people use for their own databases: only ever replace ours.
+  # Only ever replace ours: anything else under this name is someone else's.
   if [ -z "$(label)" ]; then
     echo "A container named '${CONTAINER_NAME}' exists that ai-stack did not create; it was left alone." >&2
     echo "Rename it (podman rename ${CONTAINER_NAME} NEWNAME), then try again." >&2

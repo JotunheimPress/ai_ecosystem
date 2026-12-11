@@ -61,8 +61,11 @@ still in `postgres/backups/`. To start over with them, move `postgres/` aside, r
 postgres` and `stack postgres`, add each owner again, then `stack db restore` (the
 backups are in the folder you moved) and `stack db use`.
 
-**A container called `postgres` is in the way.** The stack replaces only its own. Rename or remove
-yours, then run `stack postgres`.
+**A container called `postgres-local` is in the way.** Mimir's container has that name (until
+December 2026 it was `postgres`, and the stack renames its own on the next command). The stack
+replaces only its own: rename or remove yours, then run `stack postgres`. A container of your own
+called `postgres` is fine, but if it is on `ai-net` too, apps asking for `postgres:5432` may reach it
+instead of Mimir: keep it off `ai-net`.
 
 **`stack doctor`: no database backup in the last 48 hours.** Backups are skipped while Postgres is
 down. Otherwise see `journalctl --user -u ai-stack-db-backup`, and make one now with `stack db backup`. A

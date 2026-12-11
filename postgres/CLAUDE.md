@@ -13,8 +13,15 @@ postgres`) on a machine updated without it; until then it shows as down. Plan an
   recovery). **`--check`** is read-only.
 - **It never creates an empty database where data was.** Set up but no volume → refused. Started
   before (`$ECO/postgres/initialized`) but no `PG_VERSION` in the volume → refused.
-- **It replaces only its own container**, known by the `ai-stack.config` label: `postgres` is a
-  name people use for their own.
+- **Its container is `postgres-local`** (D-19), like the other backends' `*-local`; apps reach it by
+  its network alias `postgres` on ai-net. It was `postgres` until 2026-12, a name people give their
+  own databases: `names.sh` (sourced by `stack`, `start.sh` and `db.sh`) renames a container of ours
+  still under that name, once and while it runs, and `$ECO/postgres/renamed` records it was looked
+  at. Only the real names: with `POSTGRES_CONTAINER` set it renames nothing unless
+  `POSTGRES_LEGACY_CONTAINER` is set too, so a test can never take the real one. If the rename fails,
+  `start.sh` stops and removes the old one before starting the new one: never two servers on one
+  volume.
+- **It replaces only its own container**, known by the `ai-stack.config` label.
 - **Stop before remove**, 60 s: `podman rm -f` alone can kill it mid-write.
 - **No host port, no router.** People get in with `podman exec`, over the socket.
 - **The volume mounts at `/var/lib/postgresql`** (18's layout), never `.../data`.
@@ -30,6 +37,6 @@ postgres`) on a machine updated without it; until then it shows as down. Plan an
   after its own new backup succeeded; backups made by hand count. Skipped while Postgres is down.
 - **Restore makes a new database;** the owner's client file still names the old one until
   `stack db use OWNER DATABASE`.
-- `POSTGRES_STATE|CONTAINER|VOLUME|SECRET|NET` override every name, for tests.
+- `POSTGRES_STATE|CONTAINER|LEGACY_CONTAINER|VOLUME|SECRET|NET` override every name, for tests.
 
 Tests: `stack-ui/tests/test_postgres.py`, `test_postgres_db.py`; the live ones need `POSTGRES_LIVE=1`.

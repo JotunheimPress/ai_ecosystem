@@ -23,7 +23,9 @@ umask 077
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ECO="${AI_ECOSYSTEM:-$(dirname "$(dirname "$SCRIPT_DIR")")}"
 STATE="${POSTGRES_STATE:-$ECO/postgres}"
-C="${POSTGRES_CONTAINER:-postgres}"
+. "${SCRIPT_DIR}/names.sh"     # the container's name (D-19)
+C="${PG_CONTAINER}"
+pg_rename_legacy "${STATE}"
 CLIENTS="${STATE}/clients"
 BACKUPS="${STATE}/backups"
 

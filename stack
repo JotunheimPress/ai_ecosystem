@@ -105,10 +105,13 @@ user_root_load "$ECO" || true
 # Oracle, the text service (TEXT_SERVICE_PLAN.md), comes right after it: KoboldCPP is read
 # through Oracle once text goes through it, so Oracle has to be up before KoboldCPP is checked.
 # Postgres (Mimir) is required (POSTGRES_PLAN.md, D-18): always a backend, so a machine where
-# `stack install` hasn't set it up yet shows it down and `stack up` fails until it is.
+# `stack install` hasn't set it up yet shows it down, and `stack up` sets it up.
 # Oracle is installed by `install all`, but a checkout updated and not yet re-installed has no
 # $ORACLE_STATE, and then Oracle is left out the same way (D-10), so text keeps going direct.
 PG_STATE="${POSTGRES_STATE:-$ECO/postgres}"
+# Its container is postgres-local (was postgres): the name, and the one-time rename (D-19).
+. "$SELF/postgres/names.sh"
+pg_rename_legacy "$PG_STATE"
 ORACLE_STATE="${ORACLE_STATE:-$ECO/oracle}"
 BACKENDS=(router)
 [[ -d $ORACLE_STATE ]] && BACKENDS+=(oracle)
@@ -136,7 +139,7 @@ reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats
 reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/no, choice, score (JevK5)" container fortuna-local
 # No host port and no HTTP: reached as postgres:5432 on ai-net, asked with pg_isready (is_up). No
 # LOCAL_PROBE row either, since those mean "reached through the router".
-reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "${POSTGRES_CONTAINER:-postgres}"
+reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "$PG_CONTAINER"
 # Containerized like everything else, but with the host podman socket and session bus
 # mounted so it can drive them. Loopback-only by design (see stack-ui/CLAUDE.md).
 reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for the stack itself"    container stackui
@@ -1174,7 +1177,7 @@ frontend_start() {
 }
 
 stop_app() {
-  # Not set up means no container of ours: one named `postgres` is someone else's (D-14).
+  # Not set up means no container of ours to stop (D-14).
   [[ $1 == postgres && ! -d $PG_STATE ]] && return 0
   case "${KIND[$1]}" in
     container) podman stop "${CNAME[$1]}" >/dev/null 2>&1 ;;
