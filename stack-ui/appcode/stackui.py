@@ -109,6 +109,7 @@ def _credential_needed(job: dict, ev: dict, text: str) -> dict | None:
 class StackUI(MainWindow):
     layout_config = LayoutConfig(rows=[
         CellConfig(id="header", height="auto"),
+        CellConfig(id="engine", height="auto", hidden=True),
         CellConfig(id="dlbar", height="auto", hidden=True),
         CellConfig(id="body", grow=1, cols=[
             CellConfig(id="nav", width="224px"),
@@ -221,6 +222,12 @@ class StackUI(MainWindow):
             '<button class="su-btn" id="su-dl-cancel">Cancel</button>'
             '<button class="su-btn su-ghost" id="su-dl-close" hidden>Dismiss</button>'
             '</div>'))
+        # Shown on every screen while podman can't be reached (_show_engine).
+        self.attach_html("engine", (
+            '<div class="su-engine" id="su-engine">'
+            '<i class="mdi mdi-alert-octagon-outline"></i>'
+            '<span id="su-engine-text"></span>'
+            '</div>'))
         self.attach_html("console", (
             '<div class="su-console">'
             '<div class="su-console-head">'
@@ -255,7 +262,7 @@ class StackUI(MainWindow):
         el = js.document.createElement("link")
         el.id = "su-css"
         el.rel = "stylesheet"
-        el.href = "/static/stackui.css?v=9"
+        el.href = "/static/stackui.css?v=10"
         js.document.head.appendChild(el)
 
     # --- routing ---------------------------------------------------------------
@@ -321,13 +328,43 @@ class StackUI(MainWindow):
             tip += f" (ai-stack {rel['commit']}{', modified' if rel.get('modified') else ''})"
         el.setAttribute("title", tip)
 
+    def _show_engine(self, eng) -> None:
+        """A strip under the toolbar, on every screen, while the podman socket the dashboard
+        drives is missing or refuses connections: nothing can be started, stopped or checked
+        from here then, though the page and the HTTP-probed backends still look fine."""
+        if not isinstance(eng, dict) or eng.get("ok") is not False:
+            self._engine_down = False
+            self.hide("engine")
+            return
+        problem = eng.get("problem")
+        if problem in ("missing", "refused"):
+            why = ("its socket is missing" if problem == "missing"
+                   else "its socket refuses connections")
+            fix = "On the host, run <code>systemctl --user restart podman.socket</code>."
+        else:
+            # Not fixed by a restart (a permission error, a timeout): show what connect said.
+            err = str(eng.get("error") or "unknown error")
+            err = err.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            why = f"its socket gives <code>{err}</code>"
+            fix = "Check the socket and its permissions on the host."
+        by_id("su-engine-text").innerHTML = (
+            f"<b>The dashboard can't reach podman:</b> {why}. Nothing can be started, stopped "
+            "or checked from here, and backends checked through podman (Mimir) read as down. "
+            + fix)
+        if not getattr(self, "_engine_down", False):
+            self._engine_down = True
+            self.show("engine")
+
     async def refresh(self) -> None:
         ov = await StackApi().overview_async()
         if not isinstance(ov, dict) or not ov.get("ok"):
             self.toolbar.set_text("state", "stack status failed")
             self.toolbar.set_text("updated", (ov or {}).get("error", "") if isinstance(ov, dict) else "")
+            if isinstance(ov, dict) and "engine" in ov:
+                self._show_engine(ov["engine"])
             return
         self.overview = ov
+        self._show_engine(ov.get("engine"))
         backends = [a for a in ov.get("apps") or [] if a.get("group") == "backends"]
         up = sum(1 for a in backends if a.get("up"))
         if not backends:

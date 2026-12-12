@@ -18,6 +18,8 @@ releases*).
 
 ### Added
 
+- The dashboard warns on every screen when it can't reach podman (its socket missing or dead),
+  and says how to fix it. Until now it went on looking fine while no button could work.
 - A wiki page for building your own frontend, *Adding your own frontend*: what a frontend needs
   so the stack can add, update and remove it, which folders are its own, the user's or the
   stack's, how an update moves old data, and how to use the shared database.
