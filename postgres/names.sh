@@ -54,23 +54,33 @@ pg_where() {
 }
 
 # pg_resolve: PG_CONTAINER = where ours is. The new name if ours is there; else the old name if
-# ours is there (not moved yet); else the new name. Read-only, no lock; returns 0.
+# ours is there (not moved yet); else the new name. PG_OURS is 1 only when a container of ours is
+# there: anything that runs commands in it (db.sh, is_up) checks it first, so someone else's
+# container under the new name is never used as Mimir. Read-only, no lock; returns 0.
 pg_resolve() {
   pg_where
-  if [[ $PG_NEW != ours && $PG_OLD == ours ]]; then PG_CONTAINER=$PG_LEGACY_CONTAINER
+  PG_OURS=""
+  if [[ $PG_NEW == ours ]]; then PG_CONTAINER=$PG_NEW_CONTAINER; PG_OURS=1
+  elif [[ $PG_OLD == ours ]]; then PG_CONTAINER=$PG_LEGACY_CONTAINER; PG_OURS=1
   else PG_CONTAINER=$PG_NEW_CONTAINER
   fi
   return 0
 }
 
-# One command at a time moves or starts Mimir (`$STATE/.lock`), or two racing commands could each
-# decide where it is and start a second server on the same data. Held until start.sh ends. A
-# process that outlives it (podman run -d's monitor) must be started without the lock's file:
-# `{PG_LOCK_FD}>&-`. Returns 1 if the lock isn't free within $2 seconds.
+# One command at a time moves, starts or stops Mimir (`$STATE/.lock`), or two racing commands could
+# each decide where it is and start a second server on the same data. Held until the process that
+# took it ends. Every podman call gets the lock's file closed (the function below): podman may
+# leave processes behind (podman run -d's monitor, the rootless pause process started by the first
+# call after login), and one that inherited the file would hold the lock for as long as it lives.
+# Returns 1 if the lock isn't free within $2 seconds.
+podman() {
+  if [[ -n ${PG_LOCK_FD:-} ]]; then command podman "$@" {PG_LOCK_FD}>&-; else command podman "$@"; fi
+}
 pg_lock() {   # $1 = state directory, $2 = seconds to wait
   exec {PG_LOCK_FD}>>"$1/.lock" || return 1
   flock -w "$2" "$PG_LOCK_FD" && return 0
   exec {PG_LOCK_FD}>&-
+  unset PG_LOCK_FD
   return 1
 }
 

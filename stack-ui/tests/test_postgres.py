@@ -207,6 +207,29 @@ def test_a_busy_lock_moves_and_starts_nothing(fake):
         lock.close()
 
 
+def test_no_podman_process_inherits_the_lock(fake):
+    """podman may leave processes behind (conmon, the rootless pause process): none may get the
+    lock's file, or it would stay locked for as long as they live."""
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    bin_ = Path(env["PATH"].split(":")[0])
+    src = (bin_ / "podman").read_text()
+    probe = f'ls -l /proc/$$/fd | grep -q "/.lock$" && echo "inherited $1" >> {f}/log\n'
+    (bin_ / "podman").write_text(src.replace('echo "$*" >>', probe + 'echo "$*" >>', 1))
+    for args in (("--setup",), ()):
+        assert _run(env, *args).returncode == 0
+    assert "inherited" not in _log(f) and "run -d" in _log(f)
+
+
+def test_someone_elses_postgres_local_is_never_used_as_mimir(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "container-postgres-local").touch()
+    for verb in ("list", "nightly"):
+        subprocess.run([str(START.parent / "db.sh"), verb], env={**os.environ, **env}, text=True,
+                       capture_output=True, timeout=60)
+    assert "exec" not in _log(f)
+
+
 def test_start_holds_the_lock_while_it_runs(fake):
     env, f, state = fake
     state.mkdir(), (f / "volume").touch()
@@ -526,6 +549,26 @@ def test_stack_never_stops_someone_elses_container(stack, tmp_path):
     _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\t\\npostgres\\t\\n' ;;")
     _, out = run("down", "backends")
     assert "stop fortuna-local" in out and "stop postgres" not in out
+
+
+def test_stack_never_takes_someone_elses_postgres_local_for_mimir(stack, tmp_path):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\t\\n' ;;")
+    r, out = run("status", "--json")
+    assert not _apps(r)["postgres"]["up"] and "pg_isready" not in out
+
+
+def test_stack_stops_it_under_the_lock(stack, tmp_path):
+    """No rename can come between finding Mimir and stopping it."""
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    lock = eco / "postgres" / ".lock"
+    _stack_podman(tmp_path, f"""  "ps -a") printf 'postgres\\tx\\n' ;;
+  "stop postgres") flock -n {lock} true && echo free >> {tmp_path / "log"} || echo held >> {tmp_path / "log"} ;;""")
+    _, out = run("down", "postgres")
+    assert "stop postgres\nheld" in out and "free" not in out
+    assert subprocess.run(["flock", "-n", str(lock), "true"]).returncode == 0     # released after
 
 
 def test_stack_follows_it_to_its_new_name_after_a_start(stack, tmp_path):

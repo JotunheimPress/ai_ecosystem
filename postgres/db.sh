@@ -281,7 +281,8 @@ EOF
 verb=$1; shift
 case "$verb" in add|list|show|rotate|drop|use|shell|backup|restore|nightly) ;; *) usage ;; esac
 [ -d "$STATE" ] || die "Postgres is not set up — stack install postgres"
-if ! podman exec "$C" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; then
+# Only ours (names.sh): never someone else's container that has the name.
+if [ -z "${PG_OURS}" ] || ! podman exec "$C" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; then
   # A stopped database is a choice (stack down), not a failed backup.
   if [ "$verb" = nightly ]; then echo "Postgres is not running — backups skipped"; exit 0; fi
   die "Postgres is not running — stack postgres"

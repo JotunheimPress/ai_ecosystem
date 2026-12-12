@@ -1065,7 +1065,7 @@ is_up() {
   elif [[ $1 == postgres ]]; then
     # Not set up is down, even if a container of that name answers (it isn't ours, D-14).
     # Over TCP: during first-run setup its server answers on the socket alone.
-    [[ -d $PG_STATE ]] && timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
+    [[ -d $PG_STATE && -n $PG_OURS ]] && timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
   else
     curl -sf --max-time 3 -o /dev/null "${HEALTH[$1]}" 2>/dev/null
   fi
@@ -1183,10 +1183,18 @@ stop_app() {
   # Not set up means no container of ours to stop (D-14).
   [[ $1 == postgres && ! -d $PG_STATE ]] && return 0
   # Only ours, under whichever name it has now; never someone else's container of that name.
+  # Under start.sh's lock, so a rename can't happen between looking and stopping; in a subshell,
+  # so the lock goes with it.
   if [[ $1 == postgres ]]; then
+    (
+      pg_lock "$PG_STATE" "${POSTGRES_LOCK_WAIT:-300}" \
+        || echo "  postgres: another stack command holds it; stopping it anyway" >&2
+      pg_resolve
+      [[ $PG_OLD == ours ]] && podman stop "$PG_LEGACY_CONTAINER" >/dev/null 2>&1
+      [[ $PG_NEW == ours ]] && podman stop "$PG_NEW_CONTAINER" >/dev/null 2>&1
+      true
+    )
     pg_resolve; CNAME[postgres]=$PG_CONTAINER
-    [[ $PG_OLD == ours ]] && podman stop "$PG_LEGACY_CONTAINER" >/dev/null 2>&1
-    [[ $PG_NEW == ours ]] && podman stop "$PG_NEW_CONTAINER" >/dev/null 2>&1
     return 0
   fi
   case "${KIND[$1]}" in

@@ -185,10 +185,10 @@ fi
 
 podman network exists "${NET}" || podman network create "${NET}" >/dev/null
 echo "Starting Postgres as ${CONTAINER_NAME} — postgres:5432 on ${NET}"
-# Without the lock's file: podman's monitor (conmon) outlives this script, and an inherited lock
-# would be held for as long as the container runs.
+# `podman` closes the lock's file (names.sh): its monitor (conmon) outlives this script, and an
+# inherited lock would be held for as long as the container runs.
 podman run -d --name "${CONTAINER_NAME}" --label "ai-stack.config=${CONFIG_HASH}" \
-    "${RUN_ARGS[@]}" >/dev/null {PG_LOCK_FD}>&-
+    "${RUN_ARGS[@]}" >/dev/null
 
 # Up to two minutes: after a crash it replays its log before it accepts connections.
 for _ in $(seq 1 120); do
