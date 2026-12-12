@@ -105,10 +105,14 @@ user_root_load "$ECO" || true
 # Oracle, the text service (TEXT_SERVICE_PLAN.md), comes right after it: KoboldCPP is read
 # through Oracle once text goes through it, so Oracle has to be up before KoboldCPP is checked.
 # Postgres (Mimir) is required (POSTGRES_PLAN.md, D-18): always a backend, so a machine where
-# `stack install` hasn't set it up yet shows it down and `stack up` fails until it is.
+# `stack install` hasn't set it up yet shows it down, and `stack up` sets it up.
 # Oracle is installed by `install all`, but a checkout updated and not yet re-installed has no
 # $ORACLE_STATE, and then Oracle is left out the same way (D-10), so text keeps going direct.
 PG_STATE="${POSTGRES_STATE:-$ECO/postgres}"
+# Its container is postgres-local (was postgres until start.sh moves it): found read-only, and
+# again after start.sh runs, since it may have moved it (D-19).
+. "$SELF/postgres/names.sh"
+pg_resolve
 ORACLE_STATE="${ORACLE_STATE:-$ECO/oracle}"
 BACKENDS=(router)
 [[ -d $ORACLE_STATE ]] && BACKENDS+=(oracle)
@@ -136,7 +140,7 @@ reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats
 reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/no, choice, score (JevK5)" container fortuna-local
 # No host port and no HTTP: reached as postgres:5432 on ai-net, asked with pg_isready (is_up). No
 # LOCAL_PROBE row either, since those mean "reached through the router".
-reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "${POSTGRES_CONTAINER:-postgres}"
+reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "$PG_CONTAINER"
 # Containerized like everything else, but with the host podman socket and session bus
 # mounted so it can drive them. Loopback-only by design (see stack-ui/CLAUDE.md).
 reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for the stack itself"    container stackui
@@ -388,7 +392,8 @@ CATALOG="${STACK_CATALOG:-$SELF/frontends.json}"
 # staged clone's checked manifest instead.
 frontend_catalog() {
   local builtin_ports="${PORT[router]} ${PORT[comfyui]} ${PORT[fortuna]} ${PORT[stackui]}"
-  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} ${CNAME[postgres]} ${CNAME[oracle]} ${CNAME[stackui]}"
+  # postgres is Mimir's alias on ai-net and its old name, postgres-local its name (D-19).
+  local builtin_names="${CNAME[router]} ${CNAME[koboldcpp]} ${CNAME[comfyui]} ${CNAME[fortuna]} postgres postgres-local ${CNAME[oracle]} ${CNAME[stackui]}"
   # stdin carries this script (python3 -), so the installed list travels in the environment.
   local installed; installed="$(cat)"
   INSTALLED="$installed" python3 - "$CATALOG" "$STACK_VERSION" "$ECO" "$builtin_ports" "$builtin_names" "$@" \
@@ -1060,7 +1065,7 @@ is_up() {
   elif [[ $1 == postgres ]]; then
     # Not set up is down, even if a container of that name answers (it isn't ours, D-14).
     # Over TCP: during first-run setup its server answers on the socket alone.
-    [[ -d $PG_STATE ]] && timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
+    [[ -d $PG_STATE && -n $PG_OURS ]] && timeout 3 podman exec "${CNAME[postgres]}" pg_isready -q -h 127.0.0.1 -U postgres >/dev/null 2>&1
   else
     curl -sf --max-time 3 -o /dev/null "${HEALTH[$1]}" 2>/dev/null
   fi
@@ -1141,7 +1146,8 @@ start_app() {
     comfyui)   "$SELF/comfyui/start.sh" >/dev/null ;;
     # Returns once the model is loaded; stderr says what's missing (e.g. the GGUF).
     fortuna)   "$SELF/fortuna/start.sh" >/dev/null ;;
-    postgres)  "$SELF/postgres/start.sh" >/dev/null ;;
+    postgres)  local rc=0; "$SELF/postgres/start.sh" >/dev/null || rc=$?
+               pg_resolve; CNAME[postgres]=$PG_CONTAINER; return $rc ;;
     # Ships in this checkout, like the comfyui recipe — hence $SELF, not $ECO.
     # stderr shown, as for the backends: its warnings and, on failure, where it stopped.
     stackui)   "$SELF/stack-ui/run-podman.sh" >/dev/null ;;
@@ -1174,8 +1180,23 @@ frontend_start() {
 }
 
 stop_app() {
-  # Not set up means no container of ours: one named `postgres` is someone else's (D-14).
+  # Not set up means no container of ours to stop (D-14).
   [[ $1 == postgres && ! -d $PG_STATE ]] && return 0
+  # Only ours, under whichever name it has now; never someone else's container of that name.
+  # Under start.sh's lock, so a rename can't happen between looking and stopping; in a subshell,
+  # so the lock goes with it.
+  if [[ $1 == postgres ]]; then
+    (
+      pg_lock "$PG_STATE" "${POSTGRES_LOCK_WAIT:-300}" \
+        || echo "  postgres: another stack command holds it; stopping it anyway" >&2
+      pg_resolve
+      [[ $PG_OLD == ours ]] && podman stop "$PG_LEGACY_CONTAINER" >/dev/null 2>&1
+      [[ $PG_NEW == ours ]] && podman stop "$PG_NEW_CONTAINER" >/dev/null 2>&1
+      true
+    )
+    pg_resolve; CNAME[postgres]=$PG_CONTAINER
+    return 0
+  fi
   case "${KIND[$1]}" in
     container) podman stop "${CNAME[$1]}" >/dev/null 2>&1 ;;
     proc)
@@ -2037,6 +2058,7 @@ install_fortuna() {
 install_postgres() {
   step "postgres"
   "$SELF/postgres/start.sh" --setup || { warn "setup failed"; return 1; }
+  pg_resolve; CNAME[postgres]=$PG_CONTAINER     # it may have moved it to postgres-local
   ok "set up — start with: stack postgres (then at every stack up)"
   install_db_backup
 }

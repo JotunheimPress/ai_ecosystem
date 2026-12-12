@@ -93,7 +93,8 @@ sees changes.
   only, with a login and schema per app (`stack db`) and daily backups
   (`ai-stack-db-backup.service`/`.timer`, templates like the one above). Set up by `stack install`
   (all, backends or postgres); until then it shows as down and `doctor` warns, `stack up` (or `stack
-  postgres`) sets it up first, and a container of that name isn't stopped (it isn't ours). State in `$ECO/postgres/`, data in the volume
+  postgres`) sets it up first. Its container is `postgres-local` (D-19; an old `postgres` is moved by
+  `stack install postgres` or its next start), reached as `postgres` by its alias. State in `$ECO/postgres/`, data in the volume
   `ai-stack-postgres`. See `postgres/CLAUDE.md`.
 - `comfyui/` — the **canonical** ComfyUI recipe, same shape as `koboldcpp/`: `Containerfile`
   (ubuntu:24.04 + cu130 torch + ComfyUI cloned at a pinned tag), `start.sh`, `.containerignore`,
@@ -147,7 +148,7 @@ Typical: `stack up` (backends) → `stack` and pick a frontend, or `stack compan
 | koboldcpp  | container | (via router) | —        | `~/Development/ai_ecosystem/koboldcpp/start.sh` (detached, on `ai-net`, container `koboldcpp-local`) |
 | comfyui    | container | (via router) | —        | `ai-stack/comfyui/start.sh` (detached, on `ai-net`, container `comfyui-local`) |
 | fortuna    | container | (via router) | — | `ai-stack/fortuna/start.sh` (container `fortuna-local`) — typed decisions, `http://fortuna:8009/v1/systemone` on ai-net; models from `fortuna/models.table`, fetched only by `stack fortuna-model fetch` and sha256-verified; `stack doctor` reports the configured one (`fortuna/CLAUDE.md`) |
-| postgres | container | none (ai-net only) | — | `ai-stack/postgres/start.sh` — required; started by `stack up`, left running by `stack off`, stopped by `stack down backends` and `stack down` |
+| postgres | container | none (ai-net only) | — | `ai-stack/postgres/start.sh` — container `postgres-local` (was `postgres`; moved by `stack install postgres` while running, or at its next start), alias `postgres` on ai-net; required; started by `stack up`, left running by `stack off`, stopped by `stack down backends` and `stack down` |
 | *frontends* | container | from `frontend.json` | varies | whatever is installed — see below. Today: `companion` 7861, `ai-story-maker` 7860, `iguana_studio` 7862, `nocturne` 7864 |
 
 ## Topology

@@ -26,7 +26,9 @@ def _run(env, *args):
 
 @pytest.fixture()
 def fake(tmp_path):
-    """A podman whose answers are files: $F/volume, $F/container, $F/label, $F/data."""
+    """A podman whose answers are files: $F/volume, $F/container-NAME, $F/label-NAME, $F/data;
+    $F/engine-down makes `container exists` and `ps` fail as an unreachable engine does (125), and
+    $F/rename-fails makes `rename` fail."""
     f, bin_ = tmp_path / "f", tmp_path / "bin"
     f.mkdir(), bin_.mkdir()
     p = bin_ / "podman"
@@ -34,10 +36,18 @@ def fake(tmp_path):
 echo "$*" >> {f}/log
 case "$1 $2" in
   "volume exists") [ -e {f}/volume ] ;;
-  "container exists") [ -e {f}/container ] ;;
-  "inspect -f") case "$3" in *Labels*) cat {f}/label 2>/dev/null ;; *) echo running ;; esac ;;
+  "container exists") [ -e {f}/engine-down ] && exit 125; [ -e {f}/container-$3 ] ;;
+  "inspect -f") case "$3" in *Labels*) cat {f}/label-$4 2>/dev/null || true ;;
+                  *Networks*) cat {f}/networks-$4 2>/dev/null || true ;; *) echo running ;; esac ;;
   "run --rm") [ -e {f}/data ] ;;
-  *) exit 0 ;;
+  "ps -a") [ -e {f}/engine-down ] && exit 125
+           for c in {f}/container-*; do [ -e "$c" ] || continue; n=${{c##*/container-}}
+             printf '%s\t%s\n' "$n" "$(cat {f}/label-$n 2>/dev/null)"; done ;;
+  *) if [ "$1" = rename ]; then
+       [ -e {f}/rename-fails ] && exit 1
+       mv {f}/container-$2 {f}/container-$3; [ -e {f}/label-$2 ] && mv {f}/label-$2 {f}/label-$3
+     fi
+     exit 0 ;;
 esac
 """)
     p.chmod(0o755)
@@ -75,7 +85,7 @@ def test_an_emptied_volume_is_not_initialised_again(fake):
 
 def test_someone_elses_container_is_left_alone(fake):
     env, f, state = fake
-    state.mkdir(), (f / "volume").touch(), (f / "container").touch()
+    state.mkdir(), (f / "volume").touch(), (f / "container-postgres-local").touch()
     r = _run(env)
     assert r.returncode == 1 and "did not create" in r.stderr
     assert "\nstop" not in _log(f) and "\nrm" not in _log(f)
@@ -83,12 +93,193 @@ def test_someone_elses_container_is_left_alone(fake):
 
 def test_our_container_is_stopped_before_it_is_removed(fake):
     env, f, state = fake
-    state.mkdir(), (f / "volume").touch(), (f / "container").touch(), (f / "label").write_text("old\n")
+    state.mkdir(), (f / "volume").touch(), (f / "container-postgres-local").touch()
+    (f / "label-postgres-local").write_text("old\n")
     r = _run(env)
     assert r.returncode == 0, r.stderr
     log = _log(f)
-    assert log.index("stop -t 60 postgres") < log.index("rm -f postgres") < log.index("run -d")
+    assert log.index("stop -t 60 postgres-local") < log.index("rm -f postgres-local") < log.index("run -d")
+    assert "--name postgres-local" in log and "--network-alias postgres" in log
     assert (state / "initialized").exists()
+
+
+# ---- the move from the old name, `postgres` (names.sh, D-19) ----------------------------
+
+def _old_container(f, ours=True):
+    (f / "container-postgres").touch()
+    if ours:
+        (f / "label-postgres").write_text("old\n")
+
+
+ACTS = ("rename", "stop", "rm", "kill", "start")
+
+
+def _acts_on(log, name):
+    return [ln for ln in log.splitlines() if ln.split()[:1] and ln.split()[0] in ACTS
+            and (ln.split()[-1] == name or (ln.startswith("rename") and f" {name} " in ln + " "))]
+
+
+def test_a_check_only_looks(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    r = _run(env, "--check")
+    assert r.returncode == 1 and "still named postgres — stack install postgres renames it" in r.stdout
+    assert not _acts_on(_log(f), "postgres") and not (state / ".lock").exists()
+
+
+def test_install_renames_ours_while_it_runs(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    r = _run(env, "--setup")
+    assert r.returncode == 0 and "now postgres-local (was postgres)" in r.stdout, r.stderr
+    log = _log(f)
+    assert "rename postgres postgres-local" in log and "stop" not in log and "run -d" not in log
+    (f / "log").unlink()
+    _run(env, "--setup")
+    assert "rename" not in _log(f)                                     # nothing left to move
+
+
+def test_a_start_moves_it_to_the_new_name(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    r = _run(env)
+    assert r.returncode == 0, r.stderr
+    log = _log(f)
+    assert log.index("stop -t 60 postgres\n") < log.index("rm -f postgres\n") < log.index("run -d")
+    assert "--name postgres-local" in log and "--name postgres " not in log
+
+
+def test_someone_elses_postgres_is_never_renamed_or_stopped(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f, ours=False)
+    for args in (("--setup",), ()):
+        assert _run(env, *args).returncode == 0
+    log = _log(f)
+    assert not _acts_on(log, "postgres") and "--name postgres-local" in log
+
+
+def test_a_failed_rename_waits_for_the_next_start(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f), (f / "rename-fails").touch()
+    r = _run(env, "--setup")
+    assert r.returncode == 0 and "its next start moves it" in r.stderr
+    assert (f / "container-postgres").exists() and "stop" not in _log(f)
+
+
+def test_someone_elses_postgres_local_leaves_ours_where_it_is(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f), (f / "container-postgres-local").touch()
+    assert "Mimir stays postgres" in _run(env, "--check").stdout
+    r = _run(env, "--setup")
+    assert r.returncode == 0 and "in the way" in r.stderr
+    r = _run(env)
+    assert r.returncode == 0 and "in the way" in r.stderr, r.stderr
+    log = _log(f)
+    assert "rename" not in log and "--name postgres " in log
+    assert not _acts_on(log, "postgres-local")
+
+
+def test_ours_under_both_names_keeps_the_new_one_and_stops_the_old_first(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    (f / "container-postgres-local").touch(), (f / "label-postgres-local").write_text("old\n")
+    assert "old container postgres is still there" in _run(env, "--check").stdout
+    r = _run(env)
+    assert r.returncode == 0 and "in the way" not in r.stderr, r.stderr
+    log = _log(f)
+    assert log.index("stop -t 60 postgres\n") < log.index("rm -f postgres\n") < log.index("run -d")
+    assert "--name postgres-local" in log and "--name postgres " not in log
+
+
+def test_a_busy_lock_moves_and_starts_nothing(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    lock = open(state / ".lock", "a")
+    try:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for args in (("--setup",), ()):
+            r = _run(env | {"POSTGRES_LOCK_WAIT": "0"}, *args)
+            assert r.returncode == 1 and "another stack command" in r.stderr
+        assert "rename" not in _log(f) and "run -d" not in _log(f)
+        assert "still named postgres" in _run(env, "--check").stdout    # a check doesn't wait
+    finally:
+        lock.close()
+
+
+def test_no_podman_process_inherits_the_lock(fake):
+    """podman may leave processes behind (conmon, the rootless pause process): none may get the
+    lock's file, or it would stay locked for as long as they live."""
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    bin_ = Path(env["PATH"].split(":")[0])
+    src = (bin_ / "podman").read_text()
+    probe = f'ls -l /proc/$$/fd | grep -q "/.lock$" && echo "inherited $1" >> {f}/log\n'
+    (bin_ / "podman").write_text(src.replace('echo "$*" >>', probe + 'echo "$*" >>', 1))
+    for args in (("--setup",), ()):
+        assert _run(env, *args).returncode == 0
+    assert "inherited" not in _log(f) and "run -d" in _log(f)
+
+
+def test_someone_elses_postgres_local_is_never_used_as_mimir(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "container-postgres-local").touch()
+    for verb in ("list", "nightly"):
+        subprocess.run([str(START.parent / "db.sh"), verb], env={**os.environ, **env}, text=True,
+                       capture_output=True, timeout=60)
+    assert "exec" not in _log(f)
+
+
+def test_start_holds_the_lock_while_it_runs(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch()
+    probe = f"flock -n {state / '.lock'} true && echo free >> {f}/log || echo held >> {f}/log"
+    (f / "probe").write_text(probe)
+    bin_ = Path(env["PATH"].split(":")[0])
+    src = (bin_ / "podman").read_text()
+    (bin_ / "podman").write_text(src.replace('echo "$*" >>', f'case "$1" in run) sh {f}/probe ;; esac\necho "$*" >>', 1))
+    assert _run(env).returncode == 0
+    assert "held" in _log(f) and "free" not in _log(f)
+
+
+def test_someone_elses_postgres_on_the_network_is_reported(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f, ours=False)
+    (f / "networks-postgres").write_text("podman ai-net \n")
+    assert "may reach it" in _run(env, "--check").stdout
+    r = _run(env)
+    assert r.returncode == 0 and "may reach it" in r.stderr
+    (f / "networks-postgres").write_text("podman\n")
+    assert "may reach it" not in _run(env, "--check").stdout
+
+
+def test_db_finds_ours_under_the_old_name(fake):
+    env, f, state = fake
+    state.mkdir(), _old_container(f)
+    subprocess.run([str(START.parent / "db.sh"), "list"], env={**os.environ, **env}, text=True,
+                   capture_output=True, timeout=60)
+    log = _log(f)
+    assert "exec -i -u postgres postgres psql" in log and "rename" not in log
+
+
+def test_an_unreachable_engine_changes_nothing(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f), (f / "engine-down").touch()
+    _run(env, "--check"), _run(env, "--setup")
+    r = _run(env)
+    assert r.returncode == 1 and "podman did not answer" in r.stderr
+    assert not _acts_on(_log(f), "postgres") and "run -d" not in _log(f)
+
+
+def test_scratch_names_never_touch_the_real_container(fake):
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), _old_container(f)
+    for args in (("--setup",), ()):
+        r = _run({**env, "POSTGRES_CONTAINER": "scratch"}, *args)
+        assert r.returncode == 0, r.stderr
+    log = _log(f)
+    assert not _acts_on(log, "postgres") and "exec postgres " not in log
+    assert "--name scratch" in log
 
 
 def test_setup_puts_the_state_directory_last(fake):
@@ -110,7 +301,8 @@ def stack(tmp_path):
     """`stack` in an empty ecosystem, with a podman that logs and an unreachable network."""
     eco, bin_, log = tmp_path / "eco", tmp_path / "bin", tmp_path / "log"
     eco.mkdir(), bin_.mkdir()
-    for name, body in {"podman": f'echo "$*" >> {log}\ncase "$*" in *pg_isready*) exit ${{PG_READY:-0}};; esac\nexit 0\n',
+    for name, body in {"podman": f'echo "$*" >> {log}\ncase "$*" in *pg_isready*) exit ${{PG_READY:-0}};;\n'
+                                  f'  "ps -a"*) printf "postgres-local\\tx\\n";; esac\nexit 0\n',
                        "curl": "exit 7\n", "systemctl": "exit 1\n"}.items():
         (bin_ / name).write_text("#!/bin/sh\n" + body)
         (bin_ / name).chmod(0o755)
@@ -136,7 +328,7 @@ def test_not_set_up_postgres_is_required_and_down(stack, tmp_path):
     assert not _apps(r)["postgres"]["up"]
     assert "Mimir, the database, is not set up" in run("doctor")[0].stdout
     _, log = run("down", "backends")
-    assert "stop fortuna-local" in log and "stop postgres" not in log   # nothing of ours to stop
+    assert "stop fortuna-local" in log and "stop postgres-local" not in log   # nothing of ours to stop
     home = tmp_path / "home"
     home.mkdir()
     r, _ = run("postgres", HOME=str(home))
@@ -177,9 +369,9 @@ def test_off_leaves_postgres_and_down_stops_it(stack):
     run, eco = stack
     (eco / "postgres").mkdir()
     _, log = run("off")
-    assert "stop fortuna-local" in log and "stop postgres" not in log
+    assert "stop fortuna-local" in log and "stop postgres-local" not in log
     _, log = run("down", "backends")
-    assert log.index("stop fortuna-local") < log.index("stop postgres") < log.index("stop backend-router")
+    assert log.index("stop fortuna-local") < log.index("stop postgres-local") < log.index("stop backend-router")
 
 
 def test_db_is_reached_through_stack_and_never_from_the_dashboard(stack):
@@ -296,3 +488,133 @@ def test_live_tcp_needs_the_password_and_nothing_is_published(pg):
     assert subprocess.run(["podman", "port", n], text=True, capture_output=True).stdout.strip() == ""
     env_txt = subprocess.run(["podman", "inspect", n], text=True, capture_output=True).stdout
     assert "POSTGRES_PASSWORD=" not in env_txt
+
+
+@live
+def test_live_the_old_name_moves_while_it_runs_and_keeps_its_data(pg):
+    env, n = pg
+    old = f"{n}-old"
+    try:
+        for args in (("--setup",), ()):
+            r = _run({**env, "POSTGRES_CONTAINER": old}, *args)
+            assert r.returncode == 0, r.stderr
+        _sql(old, "create table t (id int); insert into t values (7)")
+        started = subprocess.run(["podman", "inspect", "-f", "{{.State.StartedAt}}", old], text=True,
+                                 capture_output=True).stdout
+        new = {**env, "POSTGRES_LEGACY_CONTAINER": old}
+        assert "still named" in _run(new, "--check").stdout                 # a check only looks
+        assert subprocess.run(["podman", "container", "exists", old]).returncode == 0
+        r = _run(new, "--setup")
+        assert r.returncode == 0 and "now " + n in r.stdout, r.stdout + r.stderr
+        assert _run(new, "--check").returncode == 0                         # moved, current config
+        assert subprocess.run(["podman", "container", "exists", old]).returncode == 1
+        assert subprocess.run(["podman", "inspect", "-f", "{{.State.StartedAt}}", n], text=True,
+                              capture_output=True).stdout == started     # not restarted
+        assert _sql(n, "select id from t") == "7"
+        image = subprocess.run(["podman", "inspect", "-f", "{{.ImageName}}", n], text=True,
+                               capture_output=True).stdout.strip()
+        r = subprocess.run(["podman", "run", "--rm", "--network", n, "--entrypoint", "pg_isready", image,
+                            "-h", "postgres"], text=True, capture_output=True)
+        assert r.returncode == 0, r.stdout + r.stderr                     # the alias still answers
+        assert _run(new).returncode == 0                                    # and it recreates under n
+        assert _sql(n, "select id from t") == "7"
+    finally:
+        subprocess.run(["podman", "rm", "-f", "-t", "5", old], capture_output=True)
+
+
+def _stack_podman(tmp_path, body):
+    (tmp_path / "bin" / "podman").write_text(f"""#!/bin/sh
+echo "$*" >> {tmp_path / "log"}
+case "$1 $2" in
+{body}
+esac
+exit 0
+""")
+
+
+def test_stack_finds_ours_under_the_old_name_and_moves_nothing(stack, tmp_path):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres\\told\\n' ;;")
+    _, out = run("status", "--json")
+    assert "exec postgres pg_isready" in out and "exec postgres-local" not in out
+    assert "rename" not in out
+    _, out = run("down", "postgres")
+    assert "stop postgres\n" in out and "stop postgres-local" not in out
+
+
+def test_stack_never_stops_someone_elses_container(stack, tmp_path):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\t\\npostgres\\t\\n' ;;")
+    _, out = run("down", "backends")
+    assert "stop fortuna-local" in out and "stop postgres" not in out
+
+
+def test_stack_never_takes_someone_elses_postgres_local_for_mimir(stack, tmp_path):
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\t\\n' ;;")
+    r, out = run("status", "--json")
+    assert not _apps(r)["postgres"]["up"] and "pg_isready" not in out
+
+
+def test_stack_stops_it_under_the_lock(stack, tmp_path):
+    """No rename can come between finding Mimir and stopping it."""
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    lock = eco / "postgres" / ".lock"
+    _stack_podman(tmp_path, f"""  "ps -a") printf 'postgres\\tx\\n' ;;
+  "stop postgres") flock -n {lock} true && echo free >> {tmp_path / "log"} || echo held >> {tmp_path / "log"} ;;""")
+    _, out = run("down", "postgres")
+    assert "stop postgres\nheld" in out and "free" not in out
+    assert subprocess.run(["flock", "-n", str(lock), "true"]).returncode == 0     # released after
+
+
+def test_stack_follows_it_to_its_new_name_after_a_start(stack, tmp_path):
+    """`stack postgres` with ours stopped under the old name: start.sh starts it as
+    postgres-local, and stack then asks that one whether it is up."""
+    run, eco = stack
+    (eco / "postgres").mkdir()
+    m = tmp_path / "moved"
+    _stack_podman(tmp_path, f"""  "ps -a") if [ -e {m} ]; then printf 'postgres-local\\tx\\n'; else printf 'postgres\\tx\\n'; fi ;;
+  "run -d") touch {m} ;;
+  "exec postgres") exit 1 ;;
+  "exec postgres-local") [ -e {m} ]; exit $? ;;
+  "inspect -f") echo x ;;""")
+    r, out = run("postgres")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "--name postgres-local" in out and "exec postgres-local pg_isready" in out
+
+
+def test_no_frontend_may_take_mimirs_names():
+    src = STACK.read_text()
+    line = next(ln for ln in src.splitlines() if "local builtin_names=" in ln)
+    assert " postgres " in line and " postgres-local " in line
+
+
+@live
+def test_live_an_install_and_a_start_at_once_leave_one_server(pg):
+    import threading
+    env, n = pg
+    old = f"{n}-old"
+    try:
+        for args in (("--setup",), ()):
+            assert _run({**env, "POSTGRES_CONTAINER": old}, *args).returncode == 0
+        _sql(old, "create table t (id int); insert into t values (7)")
+        new = {**env, "POSTGRES_LEGACY_CONTAINER": old}
+        results = {}
+        threads = [threading.Thread(target=lambda k=k, a=a: results.__setitem__(k, _run(new, *a)))
+                   for k, a in (("setup", ("--setup",)), ("start", ()))]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        assert results["start"].returncode == 0, results["start"].stderr
+        assert results["setup"].returncode == 0, results["setup"].stderr
+        running = subprocess.run(["podman", "ps", "--format", "{{.Names}}"], text=True,
+                                 capture_output=True).stdout.split()
+        assert n in running and old not in running
+        assert _sql(n, "select id from t") == "7"
+        lock = str(Path(env["POSTGRES_STATE"]) / ".lock")
+        assert subprocess.run(["flock", "-n", lock, "true"]).returncode == 0   # not held by the container
+    finally:
+        subprocess.run(["podman", "rm", "-f", "-t", "5", old], capture_output=True)
