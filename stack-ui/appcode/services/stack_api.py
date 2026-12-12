@@ -42,6 +42,7 @@ class StackApi:
             "backends": backends.snapshot(st.get("apps")),
             "disk": stackctl.disk(),
             "gpu": gpu.read(),
+            "engine": stackctl.engine(),
         }
 
     def action(self, verb: str, target: str = "") -> dict:

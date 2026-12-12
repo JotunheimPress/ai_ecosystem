@@ -405,6 +405,12 @@ td.su-warn { color: var(--su-warn); }
 .su-console-head .su-btn.su-ghost { color: var(--mut); }
 .su-spin { border-color: var(--mut); border-top-color: var(--acc); }
 .su-dl { background: var(--accSoft); border-bottom-color: var(--line); }
+/* podman unreachable (stackui._show_engine): on every screen, under the toolbar */
+.su-engine { display: flex; align-items: center; gap: 10px; padding: 8px 14px; font-size: 13px;
+  background: var(--su-bad-soft); color: var(--su-text); border-bottom: 1px solid var(--su-bad); }
+.su-engine > .mdi { color: var(--su-bad); font-size: 20px; }
+.su-engine span { flex: 1; }
+.su-engine code { font-family: var(--su-mono); font-size: 12px; }
 .su-dl > .mdi { color: var(--acc); }
 
 /* --- the theme picker, under the sidebar (Whimsy's rail swatches) -------------- */

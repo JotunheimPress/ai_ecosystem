@@ -335,6 +335,14 @@ Deliberate, not incidental:
   The subprocess env is a deliberate allowlist, and dropping either fails *quietly*:
   without the first, podman talks to an engine that isn't there and every up/down does
   nothing; without the second, start at boot silently disappears from `stack status`.
+- **A missing podman socket is shown on every screen** (since 2026-12-12). The socket file can
+  vanish while `podman.socket` still says it is listening (it did on the Halo, unnoticed for two
+  days): every podman call then fails, so nothing can be started, stopped or checked, and Mimir
+  (probed with `podman exec`) reads as down, while the page and the HTTP-probed backends look fine.
+  `stackctl.engine()` connects to `CONTAINER_HOST`'s socket on each poll (`engine` in the
+  overview; the dev server, with no `CONTAINER_HOST`, is never checked) and `stackui._show_engine`
+  shows a red strip under the toolbar naming the fix, `systemctl --user restart podman.socket`.
+  `tests/test_engine.py`.
 - **Mount the podman socket's directory, never the socket file.** A file bind-mount pins the
   inode; when `podman.socket` re-creates the socket, the container keeps the dead one and every
   action fails with `dial unix /run/podman/podman.sock: connection refused` while the page

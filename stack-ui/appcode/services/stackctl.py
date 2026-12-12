@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -293,6 +294,35 @@ def _env() -> dict:
         if k in os.environ:
             e[k] = os.environ[k]
     return e
+
+
+def engine() -> dict:
+    """Whether the podman engine `stack` drives can be reached, for the page's warning.
+
+    Only a ``unix://`` CONTAINER_HOST is checked: that is the host's socket, which
+    run-podman.sh mounts in. The dev server runs podman directly (no CONTAINER_HOST) and is
+    never warned about. A connect, no request: cheap enough for every poll. The socket file can
+    go while podman.socket still says it is listening (seen 2026-12-12: deleted on the host for
+    two days); then every podman call fails, so nothing can be started, stopped or checked
+    from here, while the page itself and every HTTP probe still look fine.
+
+    {ok: True, checked: bool} or {ok: False, socket, problem: "missing"|"refused", error}.
+    """
+    host = os.environ.get("CONTAINER_HOST", "")
+    if not host.startswith("unix://"):
+        return {"ok": True, "checked": False}
+    path = host[len("unix://"):]
+    if not os.path.exists(path):
+        return {"ok": False, "socket": path, "problem": "missing", "error": "no such file"}
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect(path)
+    except OSError as exc:
+        return {"ok": False, "socket": path, "problem": "refused", "error": str(exc)}
+    finally:
+        s.close()
+    return {"ok": True, "checked": True}
 
 
 # --- the registry ------------------------------------------------------------
