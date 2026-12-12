@@ -38,8 +38,9 @@ releases*).
 ### Changed
 
 - **Mimir's container is `postgres-local`** (it was `postgres`), so a database container of your own
-  called `postgres` no longer stops the stack. An existing Mimir is renamed the first time any
-  `stack` command runs, while it keeps running; apps still reach it as `postgres:5432`.
+  called `postgres` no longer stops the stack. An existing Mimir keeps working under its old name
+  until `stack install postgres` renames it, while it keeps running, or its next start creates it
+  under the new one; `stack doctor` says which. Apps still reach it as `postgres:5432`.
 - **Mimir, the database, is required.** `stack install` (and `install backends`) now sets it up
   with the other backends, and the dashboard always shows its card. On a machine installed before
   this, the next `stack up` sets it up (it needs the network once, for the image); until then it

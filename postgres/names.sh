@@ -2,14 +2,17 @@
 #
 # The container is `postgres-local`, like the other backends' `*-local`; apps reach it as
 # `postgres:5432` through its network alias, which hasn't changed. Until 2026-12 it was named
-# `postgres`, a name people give their own databases. A container of ours under that name is
-# renamed once, while running (podman keeps its health check, restart policy and alias), and
-# `$STATE/renamed` records that it was looked at, so later calls cost one stat.
+# `postgres`, a name people give their own databases.
 #
-# Only for the real names: with POSTGRES_CONTAINER set (tests, scratch names) nothing is renamed
-# unless POSTGRES_LEGACY_CONTAINER names the old one too, so a test can never take the real one.
+# Everyday commands (status, `stack db`, backups, doctor) only look: pg_resolve finds where ours
+# is, in one podman call, and moves nothing. Only start.sh moves it, under its lock: `--setup`
+# (`stack install postgres`) renames it while it runs, with no outage, and any start creates it
+# under the new name after stopping the old one.
+#
+# Only for the real names: with POSTGRES_CONTAINER set (tests, scratch names) there is no old
+# name unless POSTGRES_LEGACY_CONTAINER gives one too, so a test can never take the real one.
 
-PG_CONTAINER="${POSTGRES_CONTAINER:-postgres-local}"
+PG_NEW_CONTAINER="${POSTGRES_CONTAINER:-postgres-local}"
 if [[ -n ${POSTGRES_LEGACY_CONTAINER:-} ]]; then
   PG_LEGACY_CONTAINER=$POSTGRES_LEGACY_CONTAINER
 elif [[ -z ${POSTGRES_CONTAINER:-} ]]; then
@@ -17,6 +20,8 @@ elif [[ -z ${POSTGRES_CONTAINER:-} ]]; then
 else
   PG_LEGACY_CONTAINER=""
 fi
+[[ $PG_LEGACY_CONTAINER != "$PG_NEW_CONTAINER" ]] || PG_LEGACY_CONTAINER=""
+PG_CONTAINER=$PG_NEW_CONTAINER
 
 pg_label() {   # $1 = container: prints its ai-stack config label (empty: not ours); fails if podman does
   podman inspect -f '{{index .Config.Labels "ai-stack.config"}}' "$1" 2>/dev/null
@@ -26,73 +31,47 @@ pg_ours() {   # $1 = container: created by ai-stack (its config label), not some
   [[ -n "$(pg_label "$1")" ]]
 }
 
-pg_container_exists() {   # sets PG_EXISTS to yes, no or unknown; returns 0, so safe under set -e
-  local rc=0
-  podman container exists "$1" 2>/dev/null || rc=$?
-  case $rc in 0) PG_EXISTS=yes ;; 1) PG_EXISTS=no ;; *) PG_EXISTS=unknown ;; esac
-}
-
-# One command at a time renames or starts Mimir (`$STATE/.lock`), or two racing commands could
-# each decide where it is and start a second server on the same data. pg_lock takes it and keeps
-# it until the process ends (start.sh); PG_LOCKED says this process holds it, since a second
-# flock from the same process would wait on itself. A process that outlives the holder (podman
-# run -d's monitor) must be started without the lock's file: `{PG_LOCK_FD}>&-`. Returns 1 if it isn't free within $2 seconds.
-PG_LOCKED=""
-pg_lock() {   # $1 = state directory, $2 = seconds to wait
-  [[ -n $PG_LOCKED ]] && return 0
-  exec {PG_LOCK_FD}>>"$1/.lock" || return 1
-  if flock -w "$2" "$PG_LOCK_FD"; then PG_LOCKED=1; return 0; fi
-  exec {PG_LOCK_FD}>&-
-  return 1
-}
-pg_unlock() { [[ -n $PG_LOCKED ]] || return 0; exec {PG_LOCK_FD}>&-; PG_LOCKED=""; }
-
-# pg_rename_legacy STATE: move our container from the old name to the new one, once, under the
-# lock. Where it ends up, PG_CONTAINER names it: the new name once moved; the old name while it
-# can't be moved (the new name is someone else's, the rename failed, podman couldn't say, the
-# lock was busy), so every command keeps finding the running database, and it is tried again next
-# time. `$STATE/renamed` is written only once nothing is left under the old name.
-# Safe under set -e: it always returns 0.
-pg_rename_legacy() {
-  local state=$1 old=$PG_LEGACY_CONTAINER held=$PG_LOCKED
-  [[ -n $old && $old != "$PG_CONTAINER" && -d $state && ! -e $state/renamed ]] || return 0
-  pg_lock "$state" "${POSTGRES_LOCK_WAIT:-10}" || { PG_CONTAINER=$old; return 0; }
-  _pg_rename "$state" "$old"
-  [[ -n $held ]] || pg_unlock     # start.sh keeps the lock it took itself
+# pg_where: what is under each name, from one podman call. Sets PG_NEW and PG_OLD to ours,
+# foreign (someone else's: no ai-stack label), none, or unknown (podman didn't answer).
+# Returns 0, so it is safe under set -e.
+pg_where() {
+  local out name label filters=(--filter "name=^${PG_NEW_CONTAINER}\$")
+  PG_NEW=none PG_OLD=none
+  [[ -n $PG_LEGACY_CONTAINER ]] && filters+=(--filter "name=^${PG_LEGACY_CONTAINER}\$")
+  if ! out="$(podman ps -a "${filters[@]}" --format '{{.Names}}	{{index .Labels "ai-stack.config"}}' 2>/dev/null)"; then
+    PG_NEW=unknown
+    [[ -z $PG_LEGACY_CONTAINER ]] || PG_OLD=unknown
+    return 0
+  fi
+  while IFS=$'\t' read -r name label; do
+    [[ -n $name ]] || continue
+    [[ -n $label && $label != "<no value>" ]] && label=ours || label=foreign
+    if [[ $name == "$PG_NEW_CONTAINER" ]]; then PG_NEW=$label
+    elif [[ -n $PG_LEGACY_CONTAINER && $name == "$PG_LEGACY_CONTAINER" ]]; then PG_OLD=$label
+    fi
+  done <<<"$out"
   return 0
 }
 
-_pg_rename() {   # under the lock: $1 state, $2 old name
-  local state=$1 old=$2 label new_label
-  [[ -e $state/renamed ]] && return 0                  # another command finished it meanwhile
-  pg_container_exists "$old"
-  case $PG_EXISTS in
-    no) : > "$state/renamed" 2>/dev/null || true; return 0 ;;
-    unknown) PG_CONTAINER=$old; return 0 ;;
-  esac
-  label="$(pg_label "$old")" || { PG_CONTAINER=$old; return 0; }
-  if [[ -z $label ]]; then                             # someone else's `postgres`: never ours to move
-    : > "$state/renamed" 2>/dev/null || true; return 0
+# pg_resolve: PG_CONTAINER = where ours is. The new name if ours is there; else the old name if
+# ours is there (not moved yet); else the new name. Read-only, no lock; returns 0.
+pg_resolve() {
+  pg_where
+  if [[ $PG_NEW != ours && $PG_OLD == ours ]]; then PG_CONTAINER=$PG_LEGACY_CONTAINER
+  else PG_CONTAINER=$PG_NEW_CONTAINER
   fi
-  pg_container_exists "$PG_CONTAINER"
-  case $PG_EXISTS in
-    unknown) PG_CONTAINER=$old; return 0 ;;
-    no)
-      if podman rename "$old" "$PG_CONTAINER" >/dev/null 2>&1; then
-        echo "Mimir's container is now ${PG_CONTAINER} (was ${old}); apps still reach it as postgres:5432" >&2
-        : > "$state/renamed" 2>/dev/null || true
-      else
-        PG_CONTAINER=$old                                # tried again next time
-      fi
-      return 0 ;;
-  esac
-  # Both names exist. Ours under the new name too (an interrupted move): the new one is Mimir, and
-  # start.sh stops the old one before it starts anything, so two never share the volume.
-  new_label="$(pg_label "$PG_CONTAINER")" || { PG_CONTAINER=$old; return 0; }
-  [[ -n $new_label ]] && return 0
-  echo "Mimir stays ${old}: a container named ${PG_CONTAINER} that ai-stack did not create is in" \
-    "the way (rename it, then run any stack command)" >&2
-  PG_CONTAINER=$old
+  return 0
+}
+
+# One command at a time moves or starts Mimir (`$STATE/.lock`), or two racing commands could each
+# decide where it is and start a second server on the same data. Held until start.sh ends. A
+# process that outlives it (podman run -d's monitor) must be started without the lock's file:
+# `{PG_LOCK_FD}>&-`. Returns 1 if the lock isn't free within $2 seconds.
+pg_lock() {   # $1 = state directory, $2 = seconds to wait
+  exec {PG_LOCK_FD}>>"$1/.lock" || return 1
+  flock -w "$2" "$PG_LOCK_FD" && return 0
+  exec {PG_LOCK_FD}>&-
+  return 1
 }
 
 # pg_alias_clash NET: a container named `postgres` that isn't ours is on NET, where that name is

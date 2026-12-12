@@ -19,15 +19,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ai-stack/postgres -> ai-stack -> the ecosystem root (projects are siblings).
 ECO="${AI_ECOSYSTEM:-$(dirname "$(dirname "$SCRIPT_DIR")")}"
 STATE="${POSTGRES_STATE:-$ECO/postgres}"
-# The container's name, and the one-time move from its old name (names.sh, D-19).
+# The container's name, and where ours is now: postgres-local, or postgres until moved (names.sh,
+# D-19).
 . "${SCRIPT_DIR}/names.sh"
-# Starting (and setting up) is one command at a time, held to the end, so no other command can
-# move or start Mimir meanwhile; --check only reads.
-if [[ ${1:-} != --check && -d ${STATE} ]] && ! pg_lock "${STATE}" "${POSTGRES_LOCK_WAIT:-300}"; then
-  echo "Postgres: another stack command has been starting it for 5 minutes; try again" >&2; exit 1
+# Starting and setting up (which moves it) are one command at a time, held to the end, so no other
+# command can move or start Mimir meanwhile; --check only reads.
+LOCKED=""
+if [[ ${1:-} != --check && -d ${STATE} ]]; then
+  if ! pg_lock "${STATE}" "${POSTGRES_LOCK_WAIT:-300}"; then
+    echo "Postgres: another stack command has been starting it for 5 minutes; try again" >&2; exit 1
+  fi
+  LOCKED=1
 fi
-pg_rename_legacy "${STATE}"     # sets PG_CONTAINER to the old name while ours can't be moved
+pg_resolve      # PG_NEW and PG_OLD: ours, foreign, none or unknown; PG_CONTAINER: where ours is
 CONTAINER_NAME="${PG_CONTAINER}"
+OLD="${PG_LEGACY_CONTAINER}"
 VOLUME="${POSTGRES_VOLUME:-ai-stack-postgres}"
 SECRET="${POSTGRES_SECRET:-ai-stack-postgres}"
 NET="${POSTGRES_NET:-ai-net}"
@@ -61,11 +67,7 @@ RUN_ARGS=(
 )
 CONFIG_HASH="$(printf '%s\n' "${RUN_ARGS[@]}" | sha256sum | cut -c1-16)"
 
-# legacy_ours: a container of ours under the old name beside the one we use (an interrupted move:
-# names.sh then picks the new one). Stopped before anything starts, so two servers never open one
-# volume.
-legacy_ours() { [[ -n ${PG_LEGACY_CONTAINER} && ${PG_LEGACY_CONTAINER} != "${CONTAINER_NAME}" ]] \
-  && podman container exists "${PG_LEGACY_CONTAINER}" 2>/dev/null && pg_ours "${PG_LEGACY_CONTAINER}"; }
+IN_THE_WAY="a container named ${PG_NEW_CONTAINER} that ai-stack did not create is in the way"
 
 MODE=run
 case "${1:-}" in
@@ -91,14 +93,22 @@ if [[ $MODE == check ]]; then
   if ! podman volume exists "${VOLUME}"; then echo "Postgres volume ${VOLUME} is missing — its data is gone or was renamed"; exit 1; fi
   if ! podman secret inspect "${SECRET}" >/dev/null 2>&1; then echo "Postgres secret ${SECRET} is missing — stack install postgres"; exit 1; fi
   if ! podman image exists "${IMAGE}"; then echo "Postgres image missing — stack install postgres"; exit 1; fi
-  if legacy_ours; then echo "Mimir's old container ${PG_LEGACY_CONTAINER} is still there beside ${CONTAINER_NAME} — stack restart postgres"; exit 1; fi
+  if [[ $PG_NEW == ours && $PG_OLD == ours ]]; then echo "Mimir's old container ${OLD} is still there beside ${PG_NEW_CONTAINER} — stack restart postgres"; exit 1; fi
+  if [[ $PG_NEW == foreign ]]; then
+    [[ $PG_OLD == ours ]] && { echo "Mimir stays ${OLD}: ${IN_THE_WAY} — rename it, then stack install postgres"; exit 1; }
+    echo "Postgres: ${IN_THE_WAY} — rename it (podman rename ${PG_NEW_CONTAINER} NEWNAME)"; exit 1
+  fi
   if clash="$(pg_alias_clash "${NET}")"; then echo "Postgres: ${clash}"; exit 1; fi
   case "$(status) $(label)" in
-    "running ${CONFIG_HASH}") echo "Postgres running, current config"; exit 0 ;;
-    running\ *) echo "Postgres runs an older config — stack restart postgres" ;;
-    *) echo "Postgres set up, not running — stack postgres" ;;
+    "running ${CONFIG_HASH}") msg="Postgres running, current config"; rc=0 ;;
+    running\ *) msg="Postgres runs an older config — stack restart postgres"; rc=1 ;;
+    *) msg="Postgres set up, not running — stack postgres"; rc=1 ;;
   esac
-  exit 1
+  # Not moved yet: it works as it is, and a rename moves it without a restart.
+  if [[ -n ${OLD} && ${CONTAINER_NAME} == "${OLD}" ]]; then
+    msg+="; it is still named ${OLD} — stack install postgres renames it ${PG_NEW_CONTAINER} without a restart"; rc=1
+  fi
+  echo "${msg}"; exit "${rc}"
 fi
 
 if [[ $MODE == setup ]]; then
@@ -114,6 +124,21 @@ if [[ $MODE == setup ]]; then
   (umask 077; mkdir -p "${STATE}/clients" "${STATE}/backups")
   chmod 700 "${STATE}" "${STATE}/clients" "${STATE}/backups"
   echo "==> Postgres set up (volume ${VOLUME}, state ${STATE})"
+  # The move from the old name, under the lock (taken only when it was set up already: before
+  # that there is nothing of ours to move). A rename keeps it running, with its health check,
+  # restart policy and alias; if it can't happen, it moves at its next start instead.
+  if [[ -n $LOCKED && $PG_OLD == ours ]]; then
+    case $PG_NEW in
+      none)
+        if podman rename "${OLD}" "${PG_NEW_CONTAINER}" >/dev/null 2>&1; then
+          echo "==> Mimir's container is now ${PG_NEW_CONTAINER} (was ${OLD}); apps still reach it as postgres:5432"
+        else
+          echo "Mimir stays ${OLD} for now: podman could not rename it; its next start moves it" >&2
+        fi ;;
+      ours) echo "Mimir's old container ${OLD} is still there beside ${PG_NEW_CONTAINER}; its next start removes it" >&2 ;;
+      foreign) echo "Mimir stays ${OLD}: ${IN_THE_WAY} (rename it, then run this again)" >&2 ;;
+    esac
+  fi
   exit 0
 fi
 
@@ -123,6 +148,15 @@ podman secret inspect "${SECRET}" >/dev/null 2>&1 \
   || { echo "Postgres secret ${SECRET} is missing — run: stack install postgres" >&2; exit 1; }
 podman image exists "${IMAGE}" \
   || { echo "Postgres image missing — run: stack install postgres" >&2; exit 1; }
+[[ $PG_NEW != unknown ]] || { echo "Postgres: podman did not answer; nothing was changed" >&2; exit 1; }
+
+# It starts as the new name, unless someone else's container holds that name and ours is still
+# under the old one: then it stays there, rather than refusing to start.
+CONTAINER_NAME="${PG_NEW_CONTAINER}"
+if [[ $PG_NEW == foreign && $PG_OLD == ours ]]; then
+  echo "Mimir stays ${OLD}: ${IN_THE_WAY} (rename it, then stack restart postgres)" >&2
+  CONTAINER_NAME="${OLD}"
+fi
 
 # Only ever replace ours: anything else under this name is someone else's. Checked before anything
 # is stopped, so a refusal leaves the running database alone.
@@ -132,10 +166,10 @@ if podman container exists "${CONTAINER_NAME}" && [ -z "$(label)" ]; then
   exit 1
 fi
 # Never two servers on one volume: our old container goes first.
-if legacy_ours; then
-  echo "Replacing Mimir's old container ${PG_LEGACY_CONTAINER} with ${CONTAINER_NAME}"
-  podman stop -t "${STOP_TIMEOUT}" "${PG_LEGACY_CONTAINER}" >/dev/null 2>&1 || true
-  podman rm -f "${PG_LEGACY_CONTAINER}" >/dev/null
+if [[ $PG_OLD == ours && ${CONTAINER_NAME} != "${OLD}" ]]; then
+  echo "Replacing Mimir's old container ${OLD} with ${CONTAINER_NAME}"
+  podman stop -t "${STOP_TIMEOUT}" "${OLD}" >/dev/null 2>&1 || true
+  podman rm -f "${OLD}" >/dev/null
 fi
 
 if podman container exists "${CONTAINER_NAME}"; then

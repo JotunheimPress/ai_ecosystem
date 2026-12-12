@@ -15,17 +15,20 @@ postgres`) on a machine updated without it; until then it shows as down. Plan an
   before (`$ECO/postgres/initialized`) but no `PG_VERSION` in the volume → refused.
 - **Its container is `postgres-local`** (D-19), like the other backends' `*-local`; apps reach it by
   its network alias `postgres` on ai-net. It was `postgres` until 2026-12, a name people give their
-  own databases: `names.sh` (sourced by `stack`, `start.sh` and `db.sh`) renames a container of ours
-  still under that name, once and while it runs, and `$ECO/postgres/renamed` records it was looked
-  at. Only the real names: with `POSTGRES_CONTAINER` set it renames nothing unless
-  `POSTGRES_LEGACY_CONTAINER` is set too, so a test can never take the real one. While ours can't
-  be moved (someone else's `postgres-local`, a failed rename), every command keeps using it under
-  the old name and tries again next time; if both names are ours, the new one wins and `start.sh`
-  stops the old one before it starts anything: never two servers on one volume.
+  own databases. `names.sh` (sourced by `stack`, `start.sh` and `db.sh`) finds where ours is in one
+  read-only podman call (`pg_resolve`): the new name if ours is there, else the old one if ours is
+  there, else the new one. **Only `start.sh` moves it:** `--setup` (`stack install postgres`) renames
+  it while it runs; any start creates it as `postgres-local` after stopping the old one, so never two
+  servers on one volume. Everyday commands (status, `stack db`, backups, `--check`) only look, and
+  `--check` (so `stack doctor`) says when it is still under the old name. `stack` looks again after
+  `start.sh` runs and before it stops Mimir, and stops only containers of ours. If someone else's
+  `postgres-local` is in the way, ours stays under the old name. Only the real names: with
+  `POSTGRES_CONTAINER` set there is no old name unless `POSTGRES_LEGACY_CONTAINER` is set too, so a
+  test can never take the real one.
 - **One command at a time** moves or starts it: `$ECO/postgres/.lock` (flock), held by `start.sh`
-  to its end and by the rename for its moment. `podman run -d` gets the lock's file closed
-  (`{PG_LOCK_FD}>&-`), or podman's monitor would hold it for the container's life.
-  `POSTGRES_LOCK_WAIT` shortens the waits, for tests.
+  (`--setup` and a start) to its end; `--check` never takes it. `podman run -d` gets the lock's
+  file closed (`{PG_LOCK_FD}>&-`), or podman's monitor would hold it for the container's life.
+  `POSTGRES_LOCK_WAIT` shortens the wait, for tests.
 - **Someone else's `postgres` on ai-net** answers the same name as Mimir's alias: `start.sh` warns,
   and `--check` (so `stack doctor`) reports it.
 - **It replaces only its own container**, known by the `ai-stack.config` label.

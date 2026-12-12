@@ -194,8 +194,10 @@ provisioning from `frontend.json` (worth revisiting once two frontends use it).
   collation; changing the default later means dump and restore. (Claude)
 - **D-19: Mimir's container is `postgres-local`** (2026-12-11), like the other backends' `*-local`;
   its alias `postgres` on ai-net is unchanged, so apps are too. `postgres` is a name people give their
-  own databases, and with Mimir required (D-18) a clash would stop `stack up` everywhere. Ours under the
-  old name is renamed once while it runs (`postgres/names.sh`): no outage, data untouched. (user;
-  the name, Claude)
+  own databases, and with Mimir required (D-18) a clash would stop `stack up` everywhere. Only
+  `postgres/start.sh` moves ours, under its lock: `--setup` (`stack install postgres`) renames it while
+  it runs (no outage, data untouched), and any start creates it under the new name after stopping the
+  old one. Every other command only looks where it is (`postgres/names.sh`), so status, `stack db` and
+  backups never wait on or race a move. (user; the name, Claude)
 - **D-14: A container named `postgres` that ai-stack didn't create is refused, not replaced.** It is
   a common name, and replacing it could take someone's database down. (Claude)

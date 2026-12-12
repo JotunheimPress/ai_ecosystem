@@ -62,7 +62,8 @@ postgres` and `stack postgres`, add each owner again, then `stack db restore` (t
 backups are in the folder you moved) and `stack db use`.
 
 **A container called `postgres-local` is in the way.** Mimir's container has that name (until
-December 2026 it was `postgres`, and the stack renames its own on the next command). The stack
+December 2026 it was `postgres`; `stack install postgres` renames the stack's own, or its next
+start does). The stack
 replaces only its own: rename or remove yours, then run `stack postgres`. A container of your own
 called `postgres` is fine, but if it is on `ai-net` too, apps asking for `postgres:5432` may reach it
 instead of Mimir: keep it off `ai-net`. `stack doctor` says so when it finds one.
