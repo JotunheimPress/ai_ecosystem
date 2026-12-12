@@ -59,4 +59,36 @@ def test_the_page_shows_it_on_every_screen():
     assert 'self._show_engine(ov.get("engine"))' in ui
     assert "systemctl --user restart podman.socket" in ui
     api = (Path(__file__).resolve().parents[1] / "appcode" / "services" / "stack_api.py").read_text()
-    assert '"engine": stackctl.engine()' in api
+    assert "engine = stackctl.engine()" in api
+    assert '{**_err(exc), "engine": engine}' in api   # shown when `stack status` fails too
+    assert 'self._show_engine(ov["engine"])' in ui
+
+
+def test_a_socket_it_may_not_use_is_not_called_refused(monkeypatch, sock_dir):
+    if os.geteuid() == 0:
+        pytest.skip("root ignores directory permissions")
+    inner = sock_dir / "locked"
+    inner.mkdir()
+    path = inner / "podman.sock"
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(str(path))
+    s.listen(1)
+    inner.chmod(0)
+    try:
+        monkeypatch.setenv("CONTAINER_HOST", f"unix://{path}")
+        e = stackctl.engine()
+        assert e["ok"] is False and e["problem"] == "unusable" and "ermission" in e["error"]
+    finally:
+        inner.chmod(0o700)
+        s.close()
+
+
+def test_overview_carries_the_engine_when_status_fails(monkeypatch):
+    from services import stack_api
+
+    def boom():
+        raise stackctl.StackError("timed out")
+    monkeypatch.setattr(stackctl, "status", boom)
+    monkeypatch.setattr(stackctl, "engine", lambda: {"ok": False, "problem": "refused"})
+    ov = stack_api.StackApi().overview()
+    assert ov["ok"] is False and ov["engine"] == {"ok": False, "problem": "refused"}

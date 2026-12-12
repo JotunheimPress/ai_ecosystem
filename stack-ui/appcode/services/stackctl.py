@@ -24,6 +24,7 @@ checkout's parent.
 from __future__ import annotations
 
 import contextvars
+import errno
 import ipaddress
 import json
 import os
@@ -306,20 +307,24 @@ def engine() -> dict:
     two days); then every podman call fails, so nothing can be started, stopped or checked
     from here, while the page itself and every HTTP probe still look fine.
 
-    {ok: True, checked: bool} or {ok: False, socket, problem: "missing"|"refused", error}.
+    {ok: True, checked: bool} or {ok: False, socket, problem, error}. The problem comes from
+    the connect's errno, because the fix differs: "missing" (ENOENT) and "refused"
+    (ECONNREFUSED) are fixed by restarting podman.socket; anything else ("unusable": a
+    permission error, a timeout on a full backlog, not a socket) is not, so the page shows the
+    error itself instead.
     """
     host = os.environ.get("CONTAINER_HOST", "")
     if not host.startswith("unix://"):
         return {"ok": True, "checked": False}
     path = host[len("unix://"):]
-    if not os.path.exists(path):
-        return {"ok": False, "socket": path, "problem": "missing", "error": "no such file"}
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(1.0)
     try:
         s.connect(path)
     except OSError as exc:
-        return {"ok": False, "socket": path, "problem": "refused", "error": str(exc)}
+        problem = {errno.ENOENT: "missing", errno.ECONNREFUSED: "refused"}.get(exc.errno, "unusable")
+        return {"ok": False, "socket": path, "problem": problem,
+                "error": exc.strerror or str(exc) or exc.__class__.__name__}
     finally:
         s.close()
     return {"ok": True, "checked": True}

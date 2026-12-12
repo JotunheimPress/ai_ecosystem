@@ -336,12 +336,21 @@ class StackUI(MainWindow):
             self._engine_down = False
             self.hide("engine")
             return
-        why = ("its socket is missing" if eng.get("problem") == "missing"
-               else "its socket refuses connections")
+        problem = eng.get("problem")
+        if problem in ("missing", "refused"):
+            why = ("its socket is missing" if problem == "missing"
+                   else "its socket refuses connections")
+            fix = "On the host, run <code>systemctl --user restart podman.socket</code>."
+        else:
+            # Not fixed by a restart (a permission error, a timeout): show what connect said.
+            err = str(eng.get("error") or "unknown error")
+            err = err.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            why = f"its socket gives <code>{err}</code>"
+            fix = "Check the socket and its permissions on the host."
         by_id("su-engine-text").innerHTML = (
             f"<b>The dashboard can't reach podman:</b> {why}. Nothing can be started, stopped "
             "or checked from here, and backends checked through podman (Mimir) read as down. "
-            "On the host, run <code>systemctl --user restart podman.socket</code>.")
+            + fix)
         if not getattr(self, "_engine_down", False):
             self._engine_down = True
             self.show("engine")
@@ -351,6 +360,8 @@ class StackUI(MainWindow):
         if not isinstance(ov, dict) or not ov.get("ok"):
             self.toolbar.set_text("state", "stack status failed")
             self.toolbar.set_text("updated", (ov or {}).get("error", "") if isinstance(ov, dict) else "")
+            if isinstance(ov, dict) and "engine" in ov:
+                self._show_engine(ov["engine"])
             return
         self.overview = ov
         self._show_engine(ov.get("engine"))

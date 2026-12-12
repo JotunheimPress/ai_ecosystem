@@ -29,10 +29,13 @@ class StackApi:
         """Everything the dashboard shows, in one round trip."""
         from services import backends, gpu, jobs, stackctl
 
+        # First, and on failure too: an engine that hangs can make `stack status` time out,
+        # and that is when the page most needs to say why.
+        engine = stackctl.engine()
         try:
             st = stackctl.status()
         except stackctl.StackError as exc:
-            return _err(exc)
+            return {**_err(exc), "engine": engine}
         job = jobs.current()
         return {
             "ok": True,
@@ -42,7 +45,7 @@ class StackApi:
             "backends": backends.snapshot(st.get("apps")),
             "disk": stackctl.disk(),
             "gpu": gpu.read(),
-            "engine": stackctl.engine(),
+            "engine": engine,
         }
 
     def action(self, verb: str, target: str = "") -> dict:
