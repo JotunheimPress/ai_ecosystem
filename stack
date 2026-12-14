@@ -29,6 +29,10 @@
 #   stack credential add URL|PREFIX  save a read-only token for private repos under that host
 #                           or owner (github.com/OWNER); asked for hidden, or read from stdin.
 #                           Also: stack credential list | remove PREFIX
+#   stack password [NAME]  set a new password for a jp-auth account (the frontends' sign-in), e.g.
+#                           when you're locked out: asked for twice, hidden, or one line on stdin.
+#                           Its sessions end and any sign-in wait is lifted. No NAME: asked for
+#                           (default admin). Needs the jp-auth container running (bifrost)
 #   stack down [target]   stop  all|backends|frontends|<app>   (default: all)
 #   stack restart <app>
 #   stack logs <app>
@@ -754,6 +758,24 @@ cmd_credential() {
     *) echo "usage: stack credential list [--json] | add URL|PREFIX [USERNAME] | remove PREFIX"
        [[ -z "$sub" ]] && return 0 || return 1 ;;
   esac
+}
+
+# A new password for a jp-auth account, through bifrost's own `reset-password` in its container: the
+# password goes to it on stdin or its hidden prompt, never as an argument (bifrost plan D-10).
+JP_AUTH_CONTAINER=${JP_AUTH_CONTAINER:-jp-auth}
+cmd_password() {
+  local name=${1:-}
+  if [[ $# -gt 1 || $name == -* ]]; then echo "usage: stack password [NAME]"; return 1; fi
+  if [[ "$(podman inspect -f '{{.State.Status}}' "$JP_AUTH_CONTAINER" 2>/dev/null)" != running ]]; then
+    echo "jp-auth isn't running (container $JP_AUTH_CONTAINER): start it from bifrost first"; return 1
+  fi
+  if [[ -t 0 ]]; then
+    if [[ -z $name ]]; then read -rp "account name [admin]: " name; name=${name:-admin}; fi
+    podman exec -it "$JP_AUTH_CONTAINER" python -m bifrost.auth.server reset-password "$name"
+  else
+    [[ -n $name ]] || { echo "usage: stack password NAME  (the new password on stdin)"; return 1; }
+    podman exec -i "$JP_AUTH_CONTAINER" python -m bifrost.auth.server reset-password "$name"
+  fi
 }
 
 # After a clone of an https URL fails: the line the dashboard looks for to offer a token box
@@ -2300,6 +2322,7 @@ case "${1:-}" in
   frontends) cmd_frontends "${2:-}" ;;
   frontend)  cmd_frontend "${@:2}" ;;
   credential|credentials) cmd_credential "${@:2}" ;;
+  password|passwd) cmd_password "${@:2}" ;;
   fortuna-model) cmd_fortuna_model "${2:-}" "${3:-}" ;;
   gpu-release) cmd_gpu_release "${2:-}" ;;
   gpu-restore) cmd_gpu_restore "${2:-}" ;;

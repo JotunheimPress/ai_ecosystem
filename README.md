@@ -136,6 +136,7 @@ stack frontends          # the installed frontends
 stack frontend available # the official frontends; also: frontend add | update | remove NAME
 stack route [local|halo] # where text is served
 stack fortuna-model [list | fetch NAME | verify NAME]
+stack password [NAME]    # a new password for a sign-in account (jp-auth), e.g. when locked out
 stack install [target]
 stack doctor
 stack version [--check]  # the Pantheon AI Ecosystem release and this checkout's commit; is a newer one out?
