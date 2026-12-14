@@ -289,7 +289,10 @@ Deliberate, not incidental:
   control characters, not starting with `-`) and the password (10–256, one line) are checked first,
   as jp-auth would; jp-auth's own refusal ("no account with that name") is passed on. **The password
   is never sent back or logged**, and the screen empties its boxes after a save. Not a job: it
-  takes a second, and nothing streams. `tests/test_accounts.py`.
+  takes a second, and nothing streams. It has 20 s (`PASSWORD_TIMEOUT`), under pytincture's 30 s
+  for a BFF call, so a slow jp-auth gets an answer instead of a 504 while the reset goes on; it runs
+  in its own process group, killed whole on timeout, since `podman exec` under `stack` holds the
+  pipes. `tests/test_accounts.py`.
 - **Release / restore are two fixed verbs**, `gpu_release_text` and `gpu_restore_text`
   (`stack gpu-release|gpu-restore koboldcpp`), with no target. The admin password they need
   never reaches the browser or this app: `stack` reads it inside the KoboldCPP container.

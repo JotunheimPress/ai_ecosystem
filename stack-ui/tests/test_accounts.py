@@ -24,6 +24,7 @@ cat > "$FAKE_STATE/stdin"
 case "$(cat "$FAKE_STATE/mode")" in
   ok)      echo "password of $2 reset; they are told at their next sign-in" ;;
   noone)   echo "jp-auth: no account with that name" >&2; exit 1 ;;
+  hang)    sleep 30 & wait ;;
   down)    echo "jp-auth isn't running (container jp-auth): start it from bifrost first"; exit 1 ;;
 esac
 """
@@ -86,6 +87,24 @@ def test_what_jp_auth_says_is_passed_on(fake, mode, says):
     r = StackApi().set_password("someone", PW)
     assert not r["ok"] and r["error"].startswith(says.split()[0]) and says in r["error"]
     assert PW not in r["error"]
+
+
+def test_a_stuck_jp_auth_times_out_whole(fake, monkeypatch):
+    import time
+    monkeypatch.setattr(stackctl, "PASSWORD_TIMEOUT", 1)
+    (fake / "mode").write_text("hang")                 # a child that holds the pipes, as podman exec does
+    start = time.monotonic()
+    r = StackApi().set_password("admin", PW)
+    assert time.monotonic() - start < 10
+    assert not r["ok"] and "didn't answer in time" in r["error"]
+
+
+def test_no_stack_and_odd_text_are_plain_errors(fake, monkeypatch):
+    r = StackApi().set_password("admin", "bad \ud800 surrogate here")
+    assert not r["ok"] and "ordinary text" in r["error"]
+    monkeypatch.setattr(stackctl, "STACK", fake / "missing")
+    r = StackApi().set_password("admin", PW)
+    assert not r["ok"] and "stack not found" in r["error"]
 
 
 def test_the_screen_is_in_the_sidebar_and_routed():
