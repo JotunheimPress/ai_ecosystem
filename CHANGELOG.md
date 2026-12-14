@@ -18,6 +18,10 @@ releases*).
 
 ### Added
 
+- `stack password [NAME]` sets a new password for an account on jp-auth, the frontends' sign-in, so
+  being locked out no longer means `podman exec`. It asks for the password twice, hidden (or takes
+  one line on stdin), ends the account's sessions and lifts any sign-in wait. With no name it asks,
+  offering `admin`.
 - The dashboard warns on every screen when it can't reach podman (its socket missing or dead),
   and says how to fix it. Until now it went on looking fine while no button could work.
 - A wiki page for building your own frontend, *Adding your own frontend*: what a frontend needs
