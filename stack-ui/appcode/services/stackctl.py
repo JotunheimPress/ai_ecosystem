@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import time
@@ -248,6 +249,63 @@ def remove_credential(prefix: str) -> None:
         credentials.remove(CREDENTIALS, prefix)
     except (credentials.CredentialError, OSError) as exc:
         raise StackError(f"couldn't remove it: {exc}") from None
+
+
+# jp-auth's own rules (bifrost auth/store): a name is 1-64 characters without control characters, a
+# password 10-256. Checked here too, so a mistake says so before anything runs.
+ACCOUNT_NAME_MAX, PASSWORD_MIN, PASSWORD_MAX = 64, 10, 256
+PASSWORD_TIMEOUT = 20       # seconds
+
+
+def set_password(name: str, password: str) -> str:
+    """A new password for a jp-auth account (the frontends' sign-in), from the Accounts screen, for when
+    someone is locked out. Runs `stack password NAME` with the password as one line on stdin (never in
+    argv); jp-auth ends the account's sessions and lifts any sign-in wait. Local network only, like
+    saving a token: whoever can do this can take over any account. The password is never sent back or
+    logged. Returns what jp-auth said."""
+    import unicodedata
+
+    if not REQUEST_LAN.get():
+        raise StackError("Setting a password works only from the local network: open the dashboard by "
+                         "the stack machine's address or local name, or in a terminal there: "
+                         "stack password <name>")
+    name = unicodedata.normalize("NFKC", str(name or "")).strip()
+    if (not 1 <= len(name) <= ACCOUNT_NAME_MAX or name.startswith("-")
+            or any(unicodedata.category(ch).startswith("C") for ch in name)):
+        raise StackError(f"an account name is 1–{ACCOUNT_NAME_MAX} characters")
+    password = str(password or "")
+    if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
+        raise StackError(f"a password is {PASSWORD_MIN}–{PASSWORD_MAX} characters")
+    if "\n" in password or "\r" in password:
+        raise StackError("a password is one line")
+    if not available():
+        raise StackError(f"stack not found at {STACK}")
+    try:
+        data = (password + "\n").encode("utf-8")
+    except UnicodeError:
+        raise StackError("a password is ordinary text") from None
+    # Its own process group, killed whole on timeout: `podman exec` under `stack` holds the pipes, and
+    # killing `stack` alone would leave communicate() waiting on it. Well under pytincture's 30 s
+    # for a BFF call, so the page hears this answer rather than a 504 while the reset goes on.
+    try:
+        p = subprocess.Popen([str(STACK), "password", name], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, env=_env(), start_new_session=True)
+    except OSError as exc:
+        raise StackError(f"couldn't run stack: {exc.strerror or exc}") from None
+    try:
+        out_b, err_b = p.communicate(data, timeout=PASSWORD_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.communicate()
+        raise StackError("jp-auth didn't answer in time: the password may or may not have changed. "
+                         "Try signing in, or set it again") from None
+    out = strip_ansi((out_b + err_b).decode("utf-8", "replace")).strip()
+    if p.returncode != 0:
+        raise StackError(out.removeprefix("jp-auth: ") or f"stack password failed ({p.returncode})")
+    return out
 
 
 def strip_ansi(s: str) -> str:

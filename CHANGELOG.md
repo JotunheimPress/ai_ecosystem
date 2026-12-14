@@ -18,6 +18,9 @@ releases*).
 
 ### Added
 
+- The dashboard's **Accounts** screen (Frontends workspace) sets a new password for a sign-in
+  account, for someone locked out of a frontend: the name and the password twice, from your local
+  network only. It runs `stack password` with the password on stdin.
 - `stack password [NAME]` sets a new password for an account on jp-auth, the frontends' sign-in, so
   being locked out no longer means `podman exec`. It asks for the password twice, hidden (or takes
   one line on stdin), ends the account's sessions and lifts any sign-in wait. With no name it asks,

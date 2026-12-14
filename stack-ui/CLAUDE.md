@@ -157,6 +157,7 @@ appcode/               # pytincture modules_path
     system.py          #   Logs, Custom nodes, Doctor
     about.py           #   About: release, update check, how to update, project links
     credentials.py     #   Credentials: saved repo tokens (hidden), Test, Remove, Add
+    accounts.py        #   Accounts: a new password for a jp-auth account (LAN only)
   static/stackui.css   # served at /static (no-cache, so a rebuild's CSS shows on next load);
                        #   the palettes and wapyt's tokens mapped onto them
   static/vendor/gridstack/  # gridstack 14.1.1 (MIT), vendored unchanged; VERSION says how to update
@@ -280,6 +281,18 @@ Deliberate, not incidental:
   goes back to the browser**: listings carry the last four characters. Removing
   (`stackctl.remove_credential`) is LAN-only too and takes only a prefix the store holds.
   Testing (`credential_test`) isn't gated: it only reads, and records the result.
+- **A sign-in password only from the local network** (since 2026-12-14). The Accounts screen's
+  `StackApi.set_password(name, password)` → `stackctl.set_password` runs `stack password NAME` with
+  the password as one line on **stdin** (never argv; `stack` hands it to bifrost's `reset-password`
+  in the `jp-auth` container the same way). Whoever can do this can take over any frontend
+  account, so it has the same `REQUEST_LAN` gate as saving a token. The name (1–64 characters, no
+  control characters, not starting with `-`) and the password (10–256, one line) are checked first,
+  as jp-auth would; jp-auth's own refusal ("no account with that name") is passed on. **The password
+  is never sent back or logged**, and the screen empties its boxes after a save. Not a job: it
+  takes a second, and nothing streams. It has 20 s (`PASSWORD_TIMEOUT`), under pytincture's 30 s
+  for a BFF call, so a slow jp-auth gets an answer instead of a 504 while the reset goes on; it runs
+  in its own process group, killed whole on timeout, since `podman exec` under `stack` holds the
+  pipes. `tests/test_accounts.py`.
 - **Release / restore are two fixed verbs**, `gpu_release_text` and `gpu_restore_text`
   (`stack gpu-release|gpu-restore koboldcpp`), with no target. The admin password they need
   never reaches the browser or this app: `stack` reads it inside the KoboldCPP container.
@@ -713,6 +726,16 @@ behind `StackApi.credentials | credential_test | credential_remove | save_creden
   `go("credentials", url=origin)` and the Add form filled in.
 - Tests: `tests/test_credential_check.py` (git and GitHub faked), `tests/test_credentials.py`;
   the smoke test visits the screen.
+
+## Accounts screen (since 2026-12-14)
+
+`#/accounts` (`ui/accounts.py`, sidebar *Frontends → Accounts*; the toolbar shows the Frontends
+workspace): for someone locked out of a frontend. A name box (filled with `admin`), the new password
+twice, **Set password**. The page checks length and that the two match before sending; the server
+checks again (*Security posture*). Off the local network (`lan` from `StackApi.accounts`) it shows
+only how to do it in a terminal: `stack password NAME`. It doesn't list accounts: jp-auth's command
+line has no listing yet. Checked end to end with the dev server and a fake `stack`; the smoke test
+visits it.
 
 ## About and the release check (since 2026-11-20)
 
