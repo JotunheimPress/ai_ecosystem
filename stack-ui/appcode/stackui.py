@@ -46,6 +46,7 @@ from wapyt import (
 from services.models_api import ModelsApi
 from services.stack_api import StackApi
 from ui.about import AboutView
+from ui.accounts import AccountsView
 from ui.common import (Listeners, Stream, attr, by_id, closest, container_of, failed,
                        fmt_bytes, link, spawn, toast)
 from ui.credentials import CredentialsView
@@ -66,6 +67,7 @@ SCREENS = {
     "infrastructure": InfrastructureView,
     "frontends": FrontendsView,
     "credentials": CredentialsView,
+    "accounts": AccountsView,
     "llms": LlmsView,
     "images": ImagesView,
     "vram": VramView,
@@ -195,6 +197,8 @@ class StackUI(MainWindow):
                 SidebarItem(id="frontends", label="Installed apps", icon="mdi-apps"),
                 SidebarItem(id="credentials", label="Credentials", icon="mdi-key-chain-variant",
                             tooltip="Read-only tokens for private frontend repos"),
+                SidebarItem(id="accounts", label="Accounts", icon="mdi-account-key-outline",
+                            tooltip="A new password for someone who can't sign in to a frontend"),
                 SidebarHeading(label="System"),
                 SidebarItem(id="logs", label="Logs", icon="mdi-text-long"),
                 SidebarItem(id="nodes", label="Custom nodes", icon="mdi-puzzle-outline"),
@@ -302,7 +306,7 @@ class StackUI(MainWindow):
             self.screen.on_overview(self.overview)
         if self.sidebar.get_active() != screen_id:
             self.sidebar.set_active(screen_id)
-        self.toolbar.set_active("ws-front" if screen_id in ("frontends", "credentials")
+        self.toolbar.set_active("ws-front" if screen_id in ("frontends", "credentials", "accounts")
                                 else "ws-infra", True)
 
     # --- polling ---------------------------------------------------------------

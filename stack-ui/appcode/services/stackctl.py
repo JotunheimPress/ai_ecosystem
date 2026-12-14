@@ -250,6 +250,43 @@ def remove_credential(prefix: str) -> None:
         raise StackError(f"couldn't remove it: {exc}") from None
 
 
+# jp-auth's own rules (bifrost auth/store): a name is 1-64 characters without control characters, a
+# password 10-256. Checked here too, so a mistake says so before anything runs.
+ACCOUNT_NAME_MAX, PASSWORD_MIN, PASSWORD_MAX = 64, 10, 256
+
+
+def set_password(name: str, password: str) -> str:
+    """A new password for a jp-auth account (the frontends' sign-in), from the Accounts screen, for when
+    someone is locked out. Runs `stack password NAME` with the password as one line on stdin (never in
+    argv); jp-auth ends the account's sessions and lifts any sign-in wait. Local network only, like
+    saving a token: whoever can do this can take over any account. The password is never sent back or
+    logged. Returns what jp-auth said."""
+    import unicodedata
+
+    if not REQUEST_LAN.get():
+        raise StackError("Setting a password works only from the local network: open the dashboard by "
+                         "the stack machine's address or local name, or in a terminal there: "
+                         "stack password <name>")
+    name = unicodedata.normalize("NFKC", str(name or "")).strip()
+    if (not 1 <= len(name) <= ACCOUNT_NAME_MAX or name.startswith("-")
+            or any(unicodedata.category(ch).startswith("C") for ch in name)):
+        raise StackError(f"an account name is 1–{ACCOUNT_NAME_MAX} characters")
+    password = str(password or "")
+    if not PASSWORD_MIN <= len(password) <= PASSWORD_MAX:
+        raise StackError(f"a password is {PASSWORD_MIN}–{PASSWORD_MAX} characters")
+    if "\n" in password or "\r" in password:
+        raise StackError("a password is one line")
+    try:
+        p = subprocess.run([str(STACK), "password", name], input=password + "\n", capture_output=True,
+                           text=True, timeout=60, env=_env())
+    except subprocess.TimeoutExpired:
+        raise StackError("jp-auth didn't answer in time: nothing may have changed") from None
+    out = strip_ansi(p.stdout + p.stderr).strip()
+    if p.returncode != 0:
+        raise StackError(out.removeprefix("jp-auth: ") or f"stack password failed ({p.returncode})")
+    return out
+
+
 def strip_ansi(s: str) -> str:
     return _ANSI.sub("", s)
 

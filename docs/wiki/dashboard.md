@@ -62,6 +62,12 @@ Adding and removing work only from your local network, like installing from a UR
 card whose repo can't be reached shows **No access?**, which opens this screen with its URL
 filled in.
 
+**Accounts** (in the Frontends workspace): a new password for someone who can't sign in to a
+frontend, Whimsy V2 for one. Give the account's name (the first one is usually `admin`) and the new
+password twice, 10 to 256 characters. The account is signed out everywhere, any wait after failed
+sign-ins is lifted, and its next sign-in says the password was reset. Like adding a token, this
+works only from your local network. In a terminal: `stack password NAME`.
+
 The URL keeps your place (`#/llms`, `#/vram` …), so a reload or a bookmark returns to the same
 screen.
 

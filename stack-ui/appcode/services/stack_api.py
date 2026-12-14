@@ -101,6 +101,23 @@ class StackApi:
             return _err(exc)
         return {"ok": True, "prefix": prefix}
 
+    def accounts(self) -> dict:
+        """The Accounts screen: ``lan``, whether this browser may set a password (the server checks
+        again)."""
+        from services import stackctl
+
+        return {"ok": True, "lan": stackctl.REQUEST_LAN.get()}
+
+    def set_password(self, name: str = "", password: str = "") -> dict:
+        """A new password for a jp-auth account (``stackctl.set_password``): local network only; the
+        password is never sent back. ``message`` is what jp-auth said."""
+        from services import stackctl
+
+        try:
+            return {"ok": True, "message": stackctl.set_password(str(name or ""), str(password or ""))}
+        except stackctl.StackError as exc:
+            return _err(exc)
+
     def credentials(self) -> dict:
         """The Credentials screen: saved tokens (hidden: prefix, last four characters, dates,
         the last test's result), the installed frontends each one covers, and ``lan``: this
