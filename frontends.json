@@ -38,6 +38,45 @@
         "text",
         "decision"
       ]
+    },
+    {
+      "repo": "whimsy",
+      "url": "https://github.com/JotunheimPress/whimsy.git",
+      "brand": "Whimsy",
+      "description": "Single-player RPG campaigns and character chats (needs narrative_engine)",
+      "icon": "mdi-account-heart-outline",
+      "port": 7861,
+      "container": "whimsy",
+      "needs": [
+        "text"
+      ]
+    },
+    {
+      "repo": "narrative_engine",
+      "url": "https://github.com/JotunheimPress/narrative_engine.git",
+      "brand": "narrative_engine",
+      "description": "Storyteller for RPG campaigns and character chats, with an API",
+      "icon": "mdi-book-open-page-variant-outline",
+      "port": 7866,
+      "container": "narrative_engine",
+      "needs": [
+        "text",
+        "database"
+      ]
+    },
+    {
+      "repo": "npc_maker",
+      "url": "https://github.com/JotunheimPress/npc_maker.git",
+      "brand": "npc_maker",
+      "description": "A GM's tool for creating casts of NPCs, with portraits",
+      "icon": "mdi-account-group-outline",
+      "port": 7865,
+      "container": "npc_maker",
+      "needs": [
+        "text",
+        "image-sound",
+        "database"
+      ]
     }
   ]
 }
