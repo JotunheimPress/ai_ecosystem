@@ -18,6 +18,11 @@ releases*).
 
 ### Added
 
+- **Whimsy, narrative_engine and npc_maker join the official frontends**, now that their repos are
+  public (MIT): RPG campaigns and character chats (port 7861), the storyteller behind them (7866)
+  and a tool for casts of NPCs with portraits (7865). `stack frontend add NAME`, or Install on the
+  dashboard. First they need database logins and jp-auth, the sign-in: the wiki's *Frontends* page
+  has the steps.
 - The dashboard's **Accounts** screen (Frontends workspace) sets a new password for a sign-in
   account, for someone locked out of a frontend: the name and the password twice, from your local
   network only. It runs `stack password` with the password on stdin.

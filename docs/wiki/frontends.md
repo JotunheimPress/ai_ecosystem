@@ -105,6 +105,29 @@ Otherwise, and always in the dashboard, the stack uses a read-only token you giv
 - An older `GITHUB_TOKEN=…` line in `stack-ui/tokens.env` still works for github.com when
   nothing saved matches.
 
+### Whimsy, narrative_engine and npc_maker
+
+[Whimsy](https://github.com/JotunheimPress/whimsy) is the app you play in. **narrative_engine** keeps its campaigns
+and writes the story; **npc_maker** makes characters and portraits, and works on its own too. The
+sign-in for Whimsy and npc_maker is **jp-auth**, from
+[bifrost](https://github.com/JotunheimPress/bifrost), which isn't a frontend and is set up by hand.
+From the folder that holds ai-stack, once:
+
+```bash
+stack install postgres                              # if the database isn't installed yet
+stack db add jp_auth --in jotunheim
+stack db add narrative_engine --in jotunheim
+stack db add npc_maker --in jotunheim               # only for npc_maker
+
+git clone https://github.com/JotunheimPress/bifrost.git
+./bifrost/run-podman.sh
+podman exec -it jp-auth python -m bifrost.auth.server create-admin NAME
+
+stack frontend add narrative_engine && stack narrative_engine
+stack frontend add npc_maker && stack npc_maker     # optional
+stack frontend add whimsy && stack whimsy           # http://127.0.0.1:7861
+```
+
 ## `frontend.json`
 
 ```json
