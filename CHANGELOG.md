@@ -16,6 +16,8 @@ releases*).
 
 ## Unreleased
 
+## 1.8.0 — 2026-12-19
+
 ### Added
 
 - **Whimsy, narrative_engine and npc_maker join the official frontends**, now that their repos are
