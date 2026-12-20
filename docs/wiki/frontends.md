@@ -114,19 +114,31 @@ sign-in for Whimsy and npc_maker is **jp-auth**, from
 From the folder that holds ai-stack, once:
 
 ```bash
-stack install postgres                              # if the database isn't installed yet
+stack install postgres                              # the shared database, if it isn't installed yet
+stack postgres                                      # start it: the next steps need it running
 stack db add jp_auth --in jotunheim
 stack db add narrative_engine --in jotunheim
-stack db add npc_maker --in jotunheim               # only for npc_maker
+stack db add npc_maker --in jotunheim               # only for npc_maker (below)
 
 git clone https://github.com/JotunheimPress/bifrost.git
 ./bifrost/run-podman.sh
-podman exec -it jp-auth python -m bifrost.auth.server create-admin NAME
+podman exec -it jp-auth python -m bifrost.auth.server create-admin NAME    # asks for a password
 
 stack frontend add narrative_engine && stack narrative_engine
 stack frontend add npc_maker && stack npc_maker     # optional
 stack frontend add whimsy && stack whimsy           # http://127.0.0.1:7861
 ```
+
+Sign in to Whimsy with the name and password you gave `create-admin`.
+
+- **Playing needs the right to create projects**, because Whimsy keeps each player's games in a
+  project of their own. An admin made with `create-admin` has it. One made before 2026-12-20
+  doesn't: in npc_maker (http://127.0.0.1:7865), **Settings → Accounts**, tick **can create
+  projects**.
+- **npc_maker is optional if you play alone.** To let other people in you need it: its
+  **Settings → Accounts** makes their invite codes, and the same tick there lets them play.
+- **Story text needs a text model** running in the stack ([Backends](backends.md)), and portraits
+  need ComfyUI. Without them you can still sign in and make characters and worlds.
 
 ## `frontend.json`
 
