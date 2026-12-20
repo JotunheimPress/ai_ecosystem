@@ -120,7 +120,7 @@ def main() -> int:
     for label, body in probes:
         status, payload = _call("POST", "/keys", key, body, label)
         data = (payload or {}).get("data") or {}
-        if status == 200 and data.get("hash"):
+        if status in (200, 201) and data.get("hash"):
             created.append(data["hash"])
         time.sleep(2)
 

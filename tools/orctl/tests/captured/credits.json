@@ -1,0 +1,14 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "path": "/credits"
+ },
+ "response": {
+  "data": {
+   "total_credits": 175,
+   "total_usage": 126.300278523
+  }
+ },
+ "status": 200
+}
