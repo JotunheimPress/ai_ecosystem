@@ -154,15 +154,37 @@ human-in-a-browser part.
   always resolve a workspace's `default_guardrail_id` directly instead
   of trusting the list, and setup must say out loud: "this workspace
   came with an invisible default guardrail; here is its state."
-- **The owner's account audit (the policy check):** one workspace
-  (Default), whose default guardrail is NOT unrestricted —
-  `allowed_providers: [moonshotai]`, `allowed_models:` five Kimi/GLM
-  ids, `limit_usd: null` (no spend cap). So the account does NOT
-  currently follow "account unrestricted, workspace knobs do the
-  work": the restriction lives at the workspace default, and there is
-  no visible separate account-level guardrail. The policy-as-wanted vs
-  policy-as-is mismatch is exactly the portal confusion the owner
-  described; orctl setup should detect and report it.
+- **The owner's account audit — CORRECTED after the owner read the
+  portal view (the API sees only the workspace layer):** the one
+  guardrail the API returns (allowed_providers [moonshotai],
+  allowed_models = five Kimi/GLM ids, limit_usd null) is the
+  WORKSPACE-level guardrail the owner edited — the "heavy lifting"
+  layer. The portal additionally shows an ACCOUNT-level v2 "Default"
+  Model & provider access guardrail with 0 models blocked / 0 providers
+  blocked (unrestricted, Synced to the workspace), an Unlimited Budget,
+  and Content moderation — none of which the management API exposes.
+  **The owner's stated policy IS followed:** account-level unrestricted,
+  workspace-level does the heavy lifting. The earlier "mismatch" reading
+  was the API visibility boundary, not a policy failure.
+- **The guardrail model (owner-confirmed, 2026-12-20):** a new account
+  has only ACCOUNT-level guardrails, in three types per workspace:
+  Budget, Model & provider access, Content moderation. Creating a
+  WORKSPACE applies the account-level guardrails as the workspace's
+  defaults (the probe's auto-created default guardrail). One may create
+  a new guardrail at account level and apply ("Sync") it at workspace
+  level, or edit the workspace guardrail — which then can resurface in
+  the portal's account-level list (states seen: Synced / Unassigned;
+  lineage markers "From v1 guardrail" / "v2 Models"). The portal can
+  list the same guardrail at BOTH levels; the management API shows only
+  the workspace-scoped view.
+- **Setup documentation consequence (user-facing):** the management API
+  CANNOT see account-level guardrails, so the portal visit must include:
+  "check the ACCOUNT-level guardrails on the portal's Guardrails page
+  and confirm they are unrestricted (0 blocked / Unlimited) — the
+  workspace layer is where restrictions belong, and that layer is the
+  one orctl can see and manage." orctl setup prints this and, from the
+  API side, audits what IS visible: the workspace default guardrail's
+  allowed_providers / allowed_models / limit_usd.
 - **Account-level settings are not reachable with this management
   key:** `GET /organization` -> 403 ("Connect enabled" required);
   members routes 404. The API surface orctl can manage is
