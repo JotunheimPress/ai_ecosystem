@@ -136,6 +136,41 @@ human-in-a-browser part.
 - **data_collection is NOT in the /models or /endpoints listings** (276 models checked, zero policy fields; endpoints carry provider_name/context/pricing/supported_parameters/uptime/throughput but no privacy field). The D-7 deny check therefore cannot be precomputed from listings — it is a request-time experiment: send a tiny `provider:{"data_collection":"deny"}` request and see whether any provider serves it (S-7's exact preflight). orctl models drops that column; S-7 keeps the check.
 - **Probe hygiene:** the first run left 5 probe keys (a 200-vs-201 bug in the cleanup check — fixed); all five were deleted by hash and `GET /keys` confirms only the account's Default key remains. Captures redact the raw `key` field to <REDACTED>; the only key-shaped strings left are OpenRouter's own masked `label` previews (first-3/last-3).
 
+## Live probe findings, part 2 — workspaces and guardrails (2026-12-20)
+
+- **Guardrails:** `GET /guardrails`, `POST /guardrails` (201 — accepts
+  `name`, `description`, and the knobs `limit_usd`, `reset_interval`,
+  `allowed_providers`, `ignored_providers`, `allowed_models`; omitting
+  the knobs creates an UNRESTRICTED guardrail — the owner-policy
+  shape), `DELETE /guardrails/{id}` (200).
+- **Workspaces:** `GET /workspaces`, `POST /workspaces` (201 —
+  **requires `name` AND `slug`**; a name alone is a 400 ZodError),
+  `DELETE /workspaces/{id}` (200).
+- **The confusing interaction, confirmed live:** creating a workspace
+  AUTO-CREATES an implicit default guardrail for it — and that
+  auto-guardrail is INVISIBLE in `GET /guardrails` (it has an id and is
+  the workspace's default_guardrail_id, but is absent from the list).
+  Deleting the workspace removes it silently. orctl must therefore
+  always resolve a workspace's `default_guardrail_id` directly instead
+  of trusting the list, and setup must say out loud: "this workspace
+  came with an invisible default guardrail; here is its state."
+- **The owner's account audit (the policy check):** one workspace
+  (Default), whose default guardrail is NOT unrestricted —
+  `allowed_providers: [moonshotai]`, `allowed_models:` five Kimi/GLM
+  ids, `limit_usd: null` (no spend cap). So the account does NOT
+  currently follow "account unrestricted, workspace knobs do the
+  work": the restriction lives at the workspace default, and there is
+  no visible separate account-level guardrail. The policy-as-wanted vs
+  policy-as-is mismatch is exactly the portal confusion the owner
+  described; orctl setup should detect and report it.
+- **Account-level settings are not reachable with this management
+  key:** `GET /organization` -> 403 ("Connect enabled" required);
+  members routes 404. The API surface orctl can manage is
+  workspaces/guardrails/keys/credits — org-level settings stay in the
+  portal.
+- **Cleanup:** both probe objects (workspace, guardrail) deleted;
+  account back to Default Workspace + its one guardrail.
+
 ## Open questions (for the discussion issue)
 
 1. ~~Exact create-key fields~~ RESOLVED by the live probe (see findings):

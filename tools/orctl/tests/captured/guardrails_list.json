@@ -1,0 +1,53 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/guardrails"
+ },
+ "response": {
+  "data": [
+   {
+    "allow_provisional_providers": null,
+    "allow_safety_retention_google": null,
+    "allow_safety_retention_openai": null,
+    "allow_safety_retention_other": null,
+    "allowed_data_regions": null,
+    "allowed_models": [
+     "moonshotai/kimi-k2.7-code-20260612",
+     "moonshotai/kimi-k2.6-20260420",
+     "moonshotai/kimi-k2.5-0127",
+     "moonshotai/kimi-k3-20260715",
+     "z-ai/glm-5.3-flash-20260826"
+    ],
+    "allowed_providers": [
+     "moonshotai"
+    ],
+    "content_filter_builtins": null,
+    "content_filters": null,
+    "created_at": "2026-06-23T22:43:10.786Z",
+    "description": null,
+    "enable_free_model_publication": true,
+    "enable_free_model_training": true,
+    "enable_paid_model_training": false,
+    "enforce_first_party_harness_models": null,
+    "enforce_verified_zdr": null,
+    "enforce_zdr": null,
+    "enforce_zdr_anthropic": true,
+    "enforce_zdr_google": true,
+    "enforce_zdr_openai": true,
+    "enforce_zdr_other": false,
+    "enforce_zdr_xai": false,
+    "id": "04423005-130e-51c8-8784-ceadc53fedf1",
+    "ignored_models": null,
+    "ignored_providers": null,
+    "include_byok_in_budgets": false,
+    "limit_usd": null,
+    "name": "Workspace a9f799c8-5b4f-5118-b3aa-fb9fe0b6d148 Default",
+    "reset_interval": null,
+    "updated_at": "2026-11-02T22:59:33.645Z",
+    "workspace_id": "a9f799c8-5b4f-5118-b3aa-fb9fe0b6d148"
+   }
+  ],
+  "total_count": 1
+ },
+ "status": 200
+}
