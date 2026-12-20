@@ -223,13 +223,26 @@ whichever workspace its key is assigned to. Live-verified:
 `POST /keys` accepts `workspace_id` at create time and the returned key
 object carries it (201; a throwaway probe verified, then deleted).
 
-**Applied:** a dedicated **"AI Ecosystem Dev"** inference key was
-created, assigned to the Test Workspace — bare (no limit, no expiry;
-knobs-not-defaults), stored at `~/.config/orctl-ecosystem-key` (0600;
-the raw value was never printed or logged). The Default Workspace's
-Default key is untouched. Ecosystem development now has clean isolation:
-the dev key's spend, logs, and guardrails all land in the Test
-Workspace.
+**Applied:** a dedicated **"AI Ecosystem Dev"** inference key now lives
+in the Test Workspace — bare (no limit, no expiry; knobs-not-defaults),
+raw value stored at `~/.config/orctl-ecosystem-key` (0600, never
+printed). Verified: `GET /key` with it reports the Test Workspace; the
+Default Workspace still holds only its Default key. Ecosystem
+development has clean isolation — the dev key's spend, logs, and
+assignments all land in the Test Workspace.
+
+**Two API lessons from the process (client-code facts):**
+- `GET /keys` unfiltered returns ONLY the management key's own
+  workspace's keys — a workspace-assigned key is invisible there.
+  orctl must pass `?workspace_id=<id>` to list another workspace's
+  keys (verified: the filter returns the Test Workspace's keys).
+- `GET /key` (self) returns a reduced object (no `name` field), so a
+  key cannot identify itself by name — identification is by hash
+  (which orctl records at creation). A create-then-lose-the-raw-key
+  mistake is recoverable only by deleting by hash; the three-attempt
+  mess during this probe (each POST succeeded; only the first save
+  kept the raw value) was cleaned up by deleting the two duplicates
+  whose hashes differed from the saved one.
 
 **Response-shape lesson (for the client code):** the create-key
 response's raw key sits at the TOP level (`{data: {...}, key:
