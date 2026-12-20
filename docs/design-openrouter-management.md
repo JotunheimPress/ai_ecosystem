@@ -214,6 +214,28 @@ creation:
   guardrail edits) so every probe lands there, never on the Default
   Workspace.
 
+## Keys belong to workspaces (2026-12-20, owner insight + live proof)
+
+The owner's Assignments page settled the "which workspace does a client
+use" question: **membership rides on the API key** — the Default key is
+assigned to the Default Workspace; a client (Cline, Oracle) is in
+whichever workspace its key is assigned to. Live-verified:
+`POST /keys` accepts `workspace_id` at create time and the returned key
+object carries it (201; a throwaway probe verified, then deleted).
+
+**Applied:** a dedicated **"AI Ecosystem Dev"** inference key was
+created, assigned to the Test Workspace — bare (no limit, no expiry;
+knobs-not-defaults), stored at `~/.config/orctl-ecosystem-key` (0600;
+the raw value was never printed or logged). The Default Workspace's
+Default key is untouched. Ecosystem development now has clean isolation:
+the dev key's spend, logs, and guardrails all land in the Test
+Workspace.
+
+**Response-shape lesson (for the client code):** the create-key
+response's raw key sits at the TOP level (`{data: {...}, key:
+"sk-or-..."}`), not inside `data` — the capture notes it. Also: a name
+with spaces ("AI Ecosystem Dev") is accepted.
+
 ## Open questions (for the discussion issue)
 
 1. ~~Exact create-key fields~~ RESOLVED by the live probe (see findings):
