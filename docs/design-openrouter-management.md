@@ -127,11 +127,19 @@ human-in-a-browser part.
 - Live: the owner runs the real flows on their account (S-7's spirit:
   it costs nothing to probe; keys enter via stdin, never chat).
 
+## Live probe findings (2026-12-20, the owner account — redacted captures in tools/orctl/tests/captured/)
+
+- **Create key:** `POST /api/v1/keys/` returns **201** with `data.{key, hash, name, limit, limit_remaining, limit_reset, expires_at, usage, usage_daily, usage_monthly, usage_weekly, byok_usage*, tags, label(masked), disabled, last_used_at, created_at, creator_user_id, workspace_id, external_user, include_byok_in_limit}`. The raw `key` is in the response exactly once — orctl shows it once and installs it straight into the podman secret.
+- **Accepted create fields (verified):** `name`, `limit` (float, spend cap), `expires_at` (ISO-8601 Z accepted verbatim). **Not accepted:** `free_model`, `labels` — both returned 201 but produced no such field on the key object. The **free-vs-paid knob is not a key-creation property**; it will be an orctl-level guardrail (recorded intent + the D-7/model-choice layer), not an API field.
+- **Tags:** the key object carries `tags`, but creating with `labels` was ignored — the correct create-time field (if any) needs one more probe; otherwise tags are portal-set and orctl reads them.
+- **Delete:** `DELETE /api/v1/keys/{hash}` -> 200. **List:** `GET /api/v1/keys` -> `{data:[...]}`. **Self:** `GET /key` -> the calling key's own object. **Credits:** `GET /credits` -> `{data:{total_credits, total_usage}}`.
+- **data_collection is NOT in the /models or /endpoints listings** (276 models checked, zero policy fields; endpoints carry provider_name/context/pricing/supported_parameters/uptime/throughput but no privacy field). The D-7 deny check therefore cannot be precomputed from listings — it is a request-time experiment: send a tiny `provider:{"data_collection":"deny"}` request and see whether any provider serves it (S-7's exact preflight). orctl models drops that column; S-7 keeps the check.
+- **Probe hygiene:** the first run left 5 probe keys (a 200-vs-201 bug in the cleanup check — fixed); all five were deleted by hash and `GET /keys` confirms only the account's Default key remains. Captures redact the raw `key` field to <REDACTED>; the only key-shaped strings left are OpenRouter's own masked `label` previews (first-3/last-3).
+
 ## Open questions (for the discussion issue)
 
-1. Exact create-key request fields beyond name/limit — resolved by the
-   live probe (field names for expiration, free-model restriction,
-   tags) and recorded here + in the fake.
+1. ~~Exact create-key fields~~ RESOLVED by the live probe (see findings):
+   name/limit/expires_at are it; free-vs-paid is not an API field.
 2. Does `stack oracle key` remain the manual fallback, or does orctl
    absorb it? (Owner lean: replace-as-primary; Brian decides.)
 3. Dashboard surface (S-10) — should key/credits visibility land in
