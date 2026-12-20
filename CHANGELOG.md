@@ -16,6 +16,12 @@ releases*).
 
 ## Unreleased
 
+### Fixed
+
+- `stack install` of the router, Oracle, the dashboard (`stackui`), the boot service or the `stack`
+  command on your PATH no longer ends in "install failed" on a machine with no GPU, or with a GPU
+  driver problem: none of them uses one.
+
 ## 1.8.1 — 2026-12-20
 
 ### Fixed

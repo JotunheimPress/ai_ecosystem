@@ -1771,8 +1771,8 @@ WARN_MSGS=()
 warn() { WARNS=$((WARNS+1)); WARN_MSGS+=("$*"); echo "  ${C_RED}!${C_OFF} $*"; }
 step() { echo "==> $*"; }
 
-# `check_prereqs postgres` only mentions a missing or broken GPU: the database doesn't use one,
-# and counting it made a working install end in "install failed".
+# `check_prereqs TARGET`: for an install target that doesn't use the GPU, a missing or broken one
+# is only mentioned; counting it made a working install end in "install failed".
 check_prereqs() {
   local bad=0 gpu=0 warns
   command -v podman >/dev/null 2>&1 && ok "podman $(podman --version | awk '{print $3}')" \
@@ -1788,12 +1788,12 @@ check_prereqs() {
     amd)    check_gpu_amd || gpu=1 ;;
     *)      warn "no GPU found (no NVIDIA CDI spec, no /dev/kfd) — the backends would run on the CPU"; gpu=1 ;;
   esac
-  if [ "${1:-}" = postgres ]; then
-    WARNS=$warns; WARN_MSGS=("${WARN_MSGS[@]:0:warns}")
-    ((gpu)) && echo "    ${C_DIM}the database doesn't need a GPU — carrying on${C_OFF}"
-  elif ((gpu)); then
-    bad=1
-  fi
+  case "${1:-}" in
+    router|oracle|postgres|stackui|service|path)
+      WARNS=$warns; WARN_MSGS=("${WARN_MSGS[@]:0:warns}")
+      ((gpu)) && echo "    ${C_DIM}$1 doesn't need a GPU — carrying on${C_OFF}" ;;
+    *) ((gpu)) && bad=1 ;;
+  esac
   return $bad
 }
 
