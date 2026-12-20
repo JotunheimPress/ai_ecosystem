@@ -1,0 +1,140 @@
+# Design — orctl: OpenRouter account management for the AI Ecosystem
+
+**Status:** design note, 2026-12-20 — owner-approved direction. Spec next,
+mirrored to a type:discussion issue for Brian before any feature code.
+**Home:** ai_ecosystem `tools/orctl/` (stdlib Python, house style per the
+router/Fortuna pattern), developed on `dev_openrouter` (never master).
+**Related:** TEXT_SERVICE_PLAN.md Phase B (S-7 probe #36, S-8 the
+OpenRouter engine #37, S-9 route+key #38, S-10 the dashboard verb) —
+orctl is Phase B's **account/key lifecycle companion**, feeding S-9's
+key path, not replacing S-8's engine work.
+
+## Problem
+
+OpenRouter becomes an ecosystem option (Phase B), and the path from
+"zero" to "routed to OpenRouter" today assumes a human comfortable with
+portals, API keys, and secrets: create an account, buy credits, make a
+management key, make an inference key, set spend limits, paste the key
+into a podman secret, write oracle.env, route. Tom's blocker is exactly
+this complexity (the same reason the harness's OpenRouter/Cline setup
+pains him). Brian's S-9 `stack oracle key` handles the paste-once tail;
+nothing handles the account lifecycle around it: key creation with
+correct limits, rotation, spend visibility, model selection evidence.
+
+The owner also wants this for their own account management.
+
+## Sources
+
+- Management API doc (openrouter.ai/docs/guides/overview/auth/
+  management-api-keys) + the API Key Rotation cookbook
+  (docs/cookbook/administration/api-key-rotation) + the OpenAPI spec
+  (docs/openapi/openapi.yaml).
+- Live probing against the owner's account (2026-12-20) — the probe
+  script is `tools/orctl/probe.py`; its captured shapes (redacted) seed
+  `tools/orctl/tests/fake_openrouter.py` and this note's endpoint
+  section. The live evidence outranks the docs wherever they differ.
+
+## Owner decisions (2026-12-20)
+
+1. **Home and branch:** `tools/orctl/` in ai_ecosystem; all work on
+   `dev_openrouter` — never commit or push to master.
+2. **VS Code + Cline in v1:** `orctl setup` checks for VS Code, asks
+   permission, installs the Cline extension, and pre-configures what can
+   be pre-configured from the owner's local setup as the template. The
+   user supplies only their OpenRouter inference key.
+3. **Knobs, not defaults:** expose every reasonable OpenRouter key knob
+   (free-vs-paid, spend caps, expiration, tags) as flags — **nothing
+   preset**. The knob list comes from the live API probe, not the docs
+   alone; a free-vs-paid knob is confirmed-wanted.
+4. **`orctl key create` replaces `stack oracle key`'s stdin paste** as
+   the primary path (it is strictly better: the key never appears in a
+   human's clipboard at all); the stdin path stays as the manual
+   fallback, at Brian's discretion.
+
+## The lifecycle orctl automates
+
+- **Keys:** create (named, optional knobs), list (with usage/limit
+  state), delete by hash, and **rotate** — OpenRouter's own cookbook's
+  procedure: create new (dated name) → swap consumers → verify the new
+  key works → delete the old. orctl never deletes the old key until the
+  new one is confirmed live.
+- **Models:** the public /models + per-model /endpoints (no key
+  needed): prices, context lengths, supported parameters, and the
+  D-7 check — does any provider serve the model with
+  data_collection: deny? This feeds S-7's probe and the
+  ORACLE_OPENROUTER_MODEL choice.
+- **Spend:** credits balance, per-key usage and limit_remaining,
+  recent generations — the "where is my money going" answer.
+- **Setup:** the Tom flow (below).
+
+## What stays in the portal (the honest list)
+
+Account signup, buying credits, creating the FIRST management key, and
+changing a management key's scope after creation. Everything after
+that first key is orctl's.
+
+## Security posture (house rules, inherited)
+
+- The management key enters via stdin or a 0600 file; it is never on
+  argv, never in shell history, never logged, never in error text.
+- The inference key is stored as the podman secret oracle-openrouter-key
+  (D-8 of TEXT_SERVICE_PLAN), 0400 in-container.
+- Requests keep D-7: provider data_collection deny is the default;
+  orctl offers the knob but shows the warning when loosened.
+- Captured API examples are redacted (every raw key value becomes
+  <REDACTED>); hashes and shapes are kept — they seed the fake.
+
+## The setup flow (orctl setup, the Tom target)
+
+1. Preflight: is `stack` here? is podman up? is VS Code installed
+   (`code` on PATH)?
+2. The portal checklist (printed, ~5 minutes, the only portal-only
+   parts): create/confirm the account, buy credits (any amount),
+   create the first MANAGEMENT key on the Management Keys page.
+3. The management key enters (stdin or file); orctl validates it live
+   (GET /key) and stores it 0600.
+4. The inference key: orctl creates it via the API, offering the knobs
+   (name auto-dated; free-vs-paid; spend cap; expiration; tags — all
+   optional, none preset). The raw key is shown once, as the portal
+   would, and installed straight into the podman secret.
+5. oracle.env written (model id chosen with orctl models' evidence,
+   ORACLE_OPENROUTER_DATA default deny).
+6. Offer: stack route openrouter (refuses gracefully per S-9 if
+   preconditions are missing).
+7. VS Code + Cline (owner decision 2): if VS Code is present, ask
+   permission; install the Cline extension
+   (saoudrizwan.claude-dev); pre-configure what is pre-configurable
+   from the owner's local setup (provider, base URL, model id); the
+   user pastes their inference key once where Cline requires it.
+
+Target: zero to routed in ~10 minutes, with the portal visit the only
+human-in-a-browser part.
+
+## Commands (v1)
+
+- orctl setup — the flow above.
+- orctl keys list|create|delete|rotate — the lifecycle; rotate prints
+  the swap-and-verify instructions and never deletes until confirmed.
+- orctl models [--deny-only] — public evidence for the model choice.
+- orctl status — credits, key usage/limit_remaining, route state.
+- orctl spend [--days N] — recent generations summary.
+
+## Testing
+
+- Offline: unittest against tools/orctl/tests/fake_openrouter.py,
+  seeded from the live probe's redacted captures (house pattern:
+  oracle/tests/fake_kobold.py).
+- Live: the owner runs the real flows on their account (S-7's spirit:
+  it costs nothing to probe; keys enter via stdin, never chat).
+
+## Open questions (for the discussion issue)
+
+1. Exact create-key request fields beyond name/limit — resolved by the
+   live probe (field names for expiration, free-model restriction,
+   tags) and recorded here + in the fake.
+2. Does `stack oracle key` remain the manual fallback, or does orctl
+   absorb it? (Owner lean: replace-as-primary; Brian decides.)
+3. Dashboard surface (S-10) — should key/credits visibility land in
+   the stack-ui Oracle card too? (Later; v1 is CLI.)
+4. Cline config: which parts of the owner's local setup are file-
+   writable vs paste-once — verified on the owner's machine in v1.
