@@ -1,0 +1,19 @@
+{
+ "note": "GET /guardrails?workspace_id= scopes the list (unfiltered = the management key own workspace only \u2014 same rule as keys); the workspace-assigned non-default guardrail was deleted (it enforces nothing per the create-docs: workspace_id places but does not apply)",
+ "request": {
+  "method": "GET",
+  "path": "/guardrails?workspace_id=1f0d6431-10e9-47e7-982a-d7da82911f0d"
+ },
+ "response": {
+  "data": [
+   {
+    "allowed_models": [
+     "<the 4 dated free ids>"
+    ],
+    "id": "9d5a9b37-a9ef-5858-96c6-21a695fa7523",
+    "name": "Workspace <ws> Default"
+   }
+  ]
+ },
+ "status": 200
+}

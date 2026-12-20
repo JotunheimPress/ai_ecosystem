@@ -249,6 +249,60 @@ response's raw key sits at the TOP level (`{data: {...}, key:
 "sk-or-..."}`), not inside `data` — the capture notes it. Also: a name
 with spaces ("AI Ecosystem Dev") is accepted.
 
+## Enforcement model of workspace guardrails (2026-12-20, live-proven)
+
+The owner decision: **default access = Free models only.** Paid access
+is an explicit user decision with UI confirmations ("Are you sure you
+want to allow access to paid models?", "Have you set up a payment plan
+in your OpenRouter account?" — the management API cannot do that one —
+"Have you set a budget guardrail?").
+
+The mechanics, discovered by living through them (and one paid-model
+cost slip, noted below):
+
+1. **Assignment is NOT activation.** `POST /guardrails` accepts
+   `workspace_id` and returns 201 — but per the create-docs (and proven
+   live: a paid request still succeeded) a workspace-assigned guardrail
+   "places the guardrail in a workspace but does not apply it to that
+   workspace's traffic." Such a guardrail enforces NOTHING and is
+   clutter; orctl does not create them.
+2. **Enforcement = the workspace DEFAULT guardrail.** PATCH the
+   workspace's implicit default id (the one that 404s on GET) — this is
+   the docs' "materialize an unconfigured workspace default guardrail"
+   — and its knobs become the workspace's traffic policy. Proven: after
+   PATCHing `allowed_models` to the free set, a paid-model request
+   through a key in that workspace returns **404 "0 endpoints out of N
+   requested are available matching your guardrail restrictions and
+   data policy"**; free-model requests pass the gate (they reach
+   providers — the current 429s are upstream free-tier rate limits, not
+   the guardrail).
+3. **Propagation is eventual (minutes).** The paid refusal did not
+   appear until ~2 minutes after the PATCH (two paid completions went
+   through during the window). orctl setup must say "allow a few
+   minutes for restrictions to take effect" and must NOT bill-bearing
+   test until the refusal is observed.
+4. **Allowed-models hygiene:** wildcards rejected (400 "Invalid
+   allowed_models: *:free") — explicit ids only; ids from /models
+   starting with `~` are rejected too (strip them); PATCHing `:free`
+   ids returns the DATED snapshot variants (OpenRouter pins what is
+   currently served), so orctl re-lists after PATCH instead of assuming
+   its input echoed; and the free set rotates — orctl needs a refresh
+   command (re-list /models, re-PATCH) to keep a free-only workspace
+   current.
+5. **A workspace default guardrail's NAME is immutable** (400 "A
+   workspace default guardrail's name is not editable") — the
+   auto-generated name stands; orctl identifies it by
+   `workspace.default_guardrail_id`, never by name. (Description
+   editability untested.)
+6. **Cost honesty:** four paid completions (gpt-5.4, 8 max tokens)
+   went through during the propagation window — a few cents, on the
+   owner's account, by the owner's own instruction to test.
+
+**Applied to the Test Workspace:** its default guardrail now allows
+only the four current free models (+ nothing else); the **AI Ecosystem
+Dev** key (the only key in that workspace) can no longer spend on paid
+models. The Default Workspace is untouched.
+
 ## Open questions (for the discussion issue)
 
 1. ~~Exact create-key fields~~ RESOLVED by the live probe (see findings):

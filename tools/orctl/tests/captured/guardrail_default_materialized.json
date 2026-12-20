@@ -1,0 +1,28 @@
+{
+ "note": "PATCH /guardrails/{implicit-default-id} materializes the unconfigured workspace default (200); allowed_models given as :free ids are returned as DATED snapshot variants; the name field is NOT editable on a workspace default (400: A workspace default guardrail name is not editable)",
+ "request": {
+  "body": {
+   "allowed_models": [
+    "scaledown/toolcall-fast:free",
+    "scaledown/toolcall:free",
+    "z-ai/glm-5.3:free",
+    "openrouter/free"
+   ]
+  },
+  "method": "PATCH",
+  "path": "/guardrails/9d5a9b37-a9ef-5858-96c6-21a695fa7523"
+ },
+ "response": {
+  "data": {
+   "allowed_models": [
+    "scaledown/toolcall-fast-20261215:free",
+    "scaledown/toolcall-20261201:free",
+    "z-ai/glm-5.3-20260816:free",
+    "openrouter/free"
+   ],
+   "id": "9d5a9b37-a9ef-5858-96c6-21a695fa7523",
+   "name": "Workspace 1f0d6431-10e9-47e7-982a-d7da82911f0d Default (auto-named, immutable)"
+  }
+ },
+ "status": 200
+}
