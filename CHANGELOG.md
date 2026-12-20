@@ -16,6 +16,17 @@ releases*).
 
 ## Unreleased
 
+## 1.8.1 — 2026-12-20
+
+### Fixed
+
+- The wiki's steps for setting up Whimsy, narrative_engine and npc_maker (*Frontends*) work from a
+  fresh install. They left out starting the database (`stack postgres`), and that playing needs an
+  account that may create projects. jp-auth's `create-admin` now gives the admin that right; for an
+  admin made earlier, tick **can create projects** in npc_maker's Settings → Accounts.
+- `stack install postgres` no longer ends in "install failed" on a machine with no GPU, or with a
+  GPU driver problem: the database doesn't use one. It also says to start it with `stack postgres`.
+
 ## 1.8.0 — 2026-12-19
 
 ### Added

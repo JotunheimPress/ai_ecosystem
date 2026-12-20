@@ -401,6 +401,27 @@ def test_install_turns_daily_backups_on(stack, tmp_path):
     assert "--user enable --now ai-stack-db-backup.timer" in (tmp_path / "systemctl.log").read_text()
 
 
+def test_install_postgres_without_a_gpu_succeeds(stack, tmp_path):
+    """The database uses no GPU; the GPU backends still need one."""
+    run, eco = stack
+    home = tmp_path / "home"
+    home.mkdir()
+    (tmp_path / "bin" / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+    r, _ = run("install", "postgres", HOME=str(home))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "no GPU found" in r.stdout and "doesn't need a GPU" in r.stdout
+    assert "install complete" in r.stdout and "start it with: stack postgres" in r.stdout
+    (tmp_path / "bin" / "nvidia-smi").write_text("#!/bin/sh\nexit 1\n")      # a broken driver, the same
+    (tmp_path / "bin" / "nvidia-smi").chmod(0o755)
+    r, _ = run("install", "postgres", HOME=str(home), STACK_GPU="nvidia")
+    assert r.returncode == 0 and "nvidia-smi failed" in r.stdout, r.stdout + r.stderr
+    (tmp_path / "bin" / "systemctl").write_text("#!/bin/sh\nexit 1\n")       # its own warnings still count
+    r, _ = run("install", "postgres", HOME=str(home))
+    assert "1 item(s) need you" in r.stdout and "daily backups not on" in r.stdout
+    r, _ = run("install", "router", HOME=str(home))
+    assert r.returncode == 1 and "install failed" in r.stdout
+
+
 def test_doctor_warns_about_old_backups(stack):
     run, eco = stack
     (eco / "postgres" / "backups").mkdir(parents=True)

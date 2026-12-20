@@ -1771,8 +1771,10 @@ WARN_MSGS=()
 warn() { WARNS=$((WARNS+1)); WARN_MSGS+=("$*"); echo "  ${C_RED}!${C_OFF} $*"; }
 step() { echo "==> $*"; }
 
+# `check_prereqs postgres` only mentions a missing or broken GPU: the database doesn't use one,
+# and counting it made a working install end in "install failed".
 check_prereqs() {
-  local bad=0
+  local bad=0 gpu=0 warns
   command -v podman >/dev/null 2>&1 && ok "podman $(podman --version | awk '{print $3}')" \
     || { warn "podman not found — required"; bad=1; }
   if [ -n "${HOST_PROFILE_BAD:-}" ]; then
@@ -1780,11 +1782,18 @@ check_prereqs() {
   fi
   ok "host profile: GPU ${HOST_GPU}, LLM runtime ${HOST_LLM_BACKEND}$([ -n "$HOST_BIND" ] && echo ", ports on $HOST_BIND only")$([ -f "$HOST_ENV_FILE" ] || echo " (detected; no host.env)")"
   check_user_root
+  warns=$WARNS
   case "$HOST_GPU" in
-    nvidia) check_gpu_nvidia || bad=1 ;;
-    amd)    check_gpu_amd || bad=1 ;;
-    *)      warn "no GPU found (no NVIDIA CDI spec, no /dev/kfd) — the backends would run on the CPU"; bad=1 ;;
+    nvidia) check_gpu_nvidia || gpu=1 ;;
+    amd)    check_gpu_amd || gpu=1 ;;
+    *)      warn "no GPU found (no NVIDIA CDI spec, no /dev/kfd) — the backends would run on the CPU"; gpu=1 ;;
   esac
+  if [ "${1:-}" = postgres ]; then
+    WARNS=$warns; WARN_MSGS=("${WARN_MSGS[@]:0:warns}")
+    ((gpu)) && echo "    ${C_DIM}the database doesn't need a GPU — carrying on${C_OFF}"
+  elif ((gpu)); then
+    bad=1
+  fi
   return $bad
 }
 
@@ -2183,7 +2192,7 @@ cmd_install() {
     *) echo "unknown install target: $t (all|backends|router|oracle|koboldcpp|comfyui|fortuna|postgres|stackui|service|path)"; return 1 ;;
   esac
   echo "${C_B}ai-stack install${C_OFF} — target: $t   ${C_DIM}(idempotent; weights are never downloaded)${C_OFF}"
-  echo "${C_B}Prerequisites${C_OFF}"; check_prereqs || rc=1
+  echo "${C_B}Prerequisites${C_OFF}"; check_prereqs "$t" || rc=1
   [[ "$t" == all || "$t" == path ]]    && { echo "${C_B}PATH${C_OFF}";    install_path; }
   [[ "$t" == all || "$t" == service ]] && { echo "${C_B}systemd${C_OFF}"; install_service; }
   if [[ "$t" == router ]]; then echo "${C_B}Backends${C_OFF}"; ensure_net; install_router || rc=1; fi
@@ -2214,6 +2223,8 @@ cmd_install() {
     echo "${C_RED}install done, $WARNS item(s) need you${C_OFF} — the stack won't start until they're resolved"
     # Repeated here: above, they're scattered through a thousand lines of image builds.
     local m; for m in "${WARN_MSGS[@]}"; do echo "  ${C_RED}!${C_OFF} $m"; done
+  elif [[ "$t" == postgres ]]; then
+    echo "${C_GREEN}install complete${C_OFF} — start it with: stack postgres"
   else
     echo "${C_GREEN}install complete${C_OFF} — start with: stack on (and stack boot on to start at every boot)"
   fi
