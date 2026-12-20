@@ -193,6 +193,27 @@ human-in-a-browser part.
 - **Cleanup:** both probe objects (workspace, guardrail) deleted;
   account back to Default Workspace + its one guardrail.
 
+## The Test Workspace (2026-12-20, owner-directed testing ground)
+
+`orctl` created **"Test Workspace" (slug orctl-test)** for the owner's
+testing, keeping the Default Workspace untouched. Findings from its
+creation:
+
+- The workspace's implicit default guardrail (id
+  9d5a9b37-...-a695fa7523) is **404 even by direct id** — a fresh
+  workspace's guardrail state is completely invisible to the management
+  API until a human edits it in the portal (which materializes it into
+  GET /guardrails). orctl cannot report a fresh workspace's inherited
+  knobs; it can only report "inherited from account level — verify in
+  the portal," or observe AFTER the user's first portal edit.
+- This makes the two-layer UX story sharper for setup: the portal is
+  authoritative for everything account-level AND for a fresh
+  workspace's inherited state; the API is authoritative only for
+  workspace guardrails the user has actually edited (or keys/credits).
+- The Test Workspace stays for orctl's live validation (key rotation,
+  guardrail edits) so every probe lands there, never on the Default
+  Workspace.
+
 ## Open questions (for the discussion issue)
 
 1. ~~Exact create-key fields~~ RESOLVED by the live probe (see findings):

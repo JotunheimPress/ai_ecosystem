@@ -1,0 +1,14 @@
+{
+ "request": {
+  "method": "GET",
+  "path": "/guardrails/9d5a9b37-a9ef-5858-96c6-21a695fa7523"
+ },
+ "status": 404,
+ "response": {
+  "error": {
+   "code": 404,
+   "message": "Not Found"
+  }
+ },
+ "note": "the implicit default guardrail of a freshly created workspace is 404 even by direct id"
+}
