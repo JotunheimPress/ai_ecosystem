@@ -303,6 +303,32 @@ only the four current free models (+ nothing else); the **AI Ecosystem
 Dev** key (the only key in that workspace) can no longer spend on paid
 models. The Default Workspace is untouched.
 
+## The UI surface: the dashboard's Language Models page, a fourth tab
+
+**Owner decision (2026-12-20):** the OpenRouter management UI lives on
+the Pantheon dashboard under **Language Models** as a fourth tab —
+**"OpenRouter"** — beside the existing three (Installed / Find on
+HuggingFace / Fortuna).
+
+Where that means in code: `stack-ui/appcode/ui/llms.py` declares the
+tabs (TabConfig: installed / find / fortuna); the new tab follows the
+FortunaModels pattern — a models-class in `stack-ui/appcode/ui/`
+(e.g. `openrouter_models.py`) with mount/unmount/load, driven by the
+orctl operations (or the same logic ported into a stackctl service).
+
+What the tab shows (v1): the OpenRouter card row — credits balance,
+route state (which workspace the oracle key is assigned to), the
+workspace's guardrail summary (free-only or lifted), key list with
+usage/limit_remaining; the paid-enablement flow with its three
+confirmations lives here too (the S-10 route verb joins it). The CLI
+(orctl) stays the automation surface; the dashboard tab is the
+human surface — same operations, same service, no new authority.
+
+Sequencing note: S-10 (the dashboard can route text to OpenRouter) is
+the same tab's first slice — the tab ships with the route verb and the
+Oracle card status, then grows the account/key/guardrail views as
+orctl lands.
+
 ## Open questions (for the discussion issue)
 
 1. ~~Exact create-key fields~~ RESOLVED by the live probe (see findings):
