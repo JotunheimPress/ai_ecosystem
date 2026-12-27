@@ -38,7 +38,7 @@ pg_where() {
   # Names first, then each one's label with pg_label (podman inspect): podman 6 turned the
   # `podman ps` template's .Labels into a key=value slice, where `index .Labels "…"` fails
   # (rc 125), which read as "podman did not answer" and stopped every start cold.
-  local name kind filters=(--filter "name=^${PG_NEW_CONTAINER}\$")
+  local out name label kind filters=(--filter "name=^${PG_NEW_CONTAINER}\$")
   PG_NEW=none PG_OLD=none
   [[ -n $PG_LEGACY_CONTAINER ]] && filters+=(--filter "name=^${PG_LEGACY_CONTAINER}\$")
   if ! out="$(podman ps -a "${filters[@]}" --format '{{.Names}}' 2>/dev/null)"; then
@@ -48,7 +48,14 @@ pg_where() {
   fi
   while IFS= read -r name; do
     [[ -n $name ]] || continue
-    if pg_ours "$name"; then kind=ours; else kind=foreign; fi
+    # No answer is not "someone else's": start.sh would leave ours running and start a second
+    # server on its data. So a failed inspect leaves both unknown, as a failed ps does.
+    if ! label="$(pg_label "$name")"; then
+      PG_NEW=unknown
+      [[ -z $PG_LEGACY_CONTAINER ]] || PG_OLD=unknown
+      return 0
+    fi
+    [[ -n $label && $label != "<no value>" ]] && kind=ours || kind=foreign
     if [[ $name == "$PG_NEW_CONTAINER" ]]; then PG_NEW=$kind
     elif [[ -n $PG_LEGACY_CONTAINER && $name == "$PG_LEGACY_CONTAINER" ]]; then PG_OLD=$kind
     fi
