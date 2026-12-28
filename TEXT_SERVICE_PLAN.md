@@ -1,6 +1,7 @@
 # Oracle: the stack's own text service
 
-Status: approved 2026-12-04 (reordered: Oracle first, OpenRouter after)
+Status: approved 2026-12-04 (reordered: Oracle first, OpenRouter after). Phase A shipped in 1.7.0.
+Phase B revised 2026-12-28, before any of it is built (D-33 to D-36).
 
 AI Ecosystem gains **Oracle**, a text service of its own between the apps and whatever generates
 the text. **Phase A** builds Oracle in front of KoboldCPP: it has its own API, which reports what
@@ -69,11 +70,14 @@ is its own plan in that app's repo (S-5).
   in `oracle.env`. If no Cydonia provider qualifies, S-7 finds out. (Claude)
 - **D-8: The API key is a podman secret, `oracle-openrouter-key`,** set with
   `stack oracle key` reading it from stdin, never from the command line (it would land in shell
-  history and `ps`). Mounted at `/run/secrets/openrouter-key`, mode 0400. (Claude)
+  history and `ps`). Mounted at `/run/secrets/openrouter-key`, mode 0400. This is the key's only
+  home for Oracle: anything that makes keys (`orctl`, #79) hands them to `stack oracle key`, and
+  keeps no copy of its own. (Claude; one home, 2026-12-28)
 - **D-9: Settings in `$ECO/oracle/oracle.env`** (state, never committed; parsed, never sourced;
   written only by `stack`): `ORACLE_ROUTE` (`local`|`halo`|`openrouter`), `ORACLE_KOBOLD_URL`
   (`http://koboldcpp-local:5001` or `http://<HALO_HOST>:5001`, from the route). Phase B adds
-  `ORACLE_OPENROUTER_MODEL` (an OpenRouter model id), `ORACLE_MAX_CONTEXT` (default `32768`, the
+  `ORACLE_OPENROUTER_MODEL` (an OpenRouter model id), `ORACLE_OPENROUTER_FALLBACK` (a second
+  id, optional: D-34), `ORACLE_MAX_CONTEXT` (default `32768`, the
   local value) and `ORACLE_OPENROUTER_DATA` (`deny`). (Claude)
 - **D-10: Oracle is a core backend, installed by `install all`, and `stack up` starts it right
   after the router and before KoboldCPP** (`BACKENDS=(router oracle koboldcpp …)`), because
@@ -84,10 +88,12 @@ is its own plan in that app's repo (S-5).
   - `/api/v1/generate` and `/api/extra/generate/stream` → OpenRouter `/completions` (raw prompt:
     apps write their own templates for these). `/v1/chat/completions` → `/chat/completions`.
   - Renamed: `max_length`→`max_tokens`, `stop_sequence`→`stop`, `rep_pen`→`repetition_penalty`,
-    `sampler_seed`→`seed`. Passed as is: `temperature`, `top_p`, `top_k`, `min_p`, `top_a`,
+    `sampler_seed`→`seed`. Passed as is, if the model's endpoints support it (D-35):
+    `temperature`, `top_p`, `top_k`, `min_p`, `top_a`,
     `presence_penalty`, `frequency_penalty`, `stop`, `max_tokens`, `seed`, `stream`, `messages`.
     `model` is always replaced with `ORACLE_OPENROUTER_MODEL`.
-  - Dropped (logged once per name per process): every other field, e.g. `rep_pen_range`,
+  - Dropped (logged once per name per process, and listed in `X-Oracle-Dropped`): every other
+    field, e.g. `rep_pen_range`,
     `dry_*`, `xtc_*`, `sampler_order`, `smoothing_factor`, `trim_stop`.
   - Refused with **422** `{"error": "grammar is not available on the openrouter route"}`: a
     non-empty `grammar`. Silently dropping it would hand Rhapsode unconstrained text.
@@ -153,12 +159,34 @@ is its own plan in that app's repo (S-5).
   `tests/test_card_convert.py` uses, and three chat turns. Nothing from `npc_maker/data`. One
   of the NPCs is a ruthless villain, so a refusal or a softened answer from a hosted model
   shows up; the local model is an uncensored fine-tune. (Claude)
-- **D-21: The key is read from `~/.config/ai-ecosystem/openrouter.key`** (mode 600, outside
-  every repo; the probe refuses a file others can read). S-11's `stack oracle key` reads the same
-  file into the podman secret. (Claude)
+- **D-21: The probe reads its key from `~/.config/ai-ecosystem/openrouter.key`** (mode 600, outside
+  every repo; the probe refuses a file others can read). Only the probe uses this file; Oracle
+  never does (D-8). S-11 reads it into the podman secret, then deletes it once its probe run is
+  done. (Claude; revised 2026-12-28)
 - **D-22: The probe stops before sending if the estimated cost passes $0.50**, from the token
   counts of its prompts and OpenRouter's listed prices for the model (`--max-usd`). Expected:
   a few cents. (Claude)
+- **D-33: Spending is held by a credit limit on the key and, where the account uses workspace
+  guardrails, an allow list of the chosen models; not by free models only.** `orctl`'s design (#79)
+  defaults a workspace to free models. The Cydonia on OpenRouter is paid, so a key from such a
+  workspace gets a 404 on every request ("0 endpoints … matching your guardrail restrictions").
+  Free-only stays an option for people who want no bill. (proposed by Claude, 2026-12-28)
+- **D-34: An optional fallback model, `ORACLE_OPENROUTER_FALLBACK`,** sent as the second entry of
+  OpenRouter's `models` list, used when the first can't be served. On 2026-12-28 OpenRouter's only
+  Cydonia was `thedrummer/cydonia-24b-v4.1`, from one provider (Parasail, bf16, 131072 context,
+  $0.30 in and $0.50 out per million tokens), so one outage would stop all text. Both models stay
+  on OpenRouter and under D-7, so this is not the local-to-cloud fallback D-6 rules out. S-7 checks
+  that `models` works together with `data_collection: deny`. (proposed by Claude, 2026-12-28)
+- **D-35: A sampler the model's endpoints don't list is dropped and reported, not passed.** Oracle
+  reads `supported_parameters` from `/models/<id>/endpoints` when it loads the engine. Parasail lists
+  `top_k`, `repetition_penalty` and `seed` but not `min_p`, which narrative_engine sends:
+  passed on, it could be ignored without anyone knowing. If the list can't be read, the fields
+  are passed as D-11 says. (Claude, 2026-12-28)
+- **D-36: Health asks about the key, not only the model.** OpenRouter's `/models` answers without a
+  key, so it can't show a revoked or used-up one. S-8 also calls `GET /key`, which needs the key and
+  gives its `limit_remaining`. The account's own credit isn't visible that way, so a 401, 402, 403
+  or guardrail 404 on a real request also marks the engine down, with that reason, until a request
+  succeeds. (Claude, 2026-12-28)
 
 ## Open questions
 
@@ -166,8 +194,8 @@ is its own plan in that app's repo (S-5).
   `~/.config/ai-ecosystem/openrouter.key` (D-21), with a credit limit set on that key? Only S-7
   and S-11 wait for it; Phase A and S-8 to S-10 don't (they use a fake).
 - **Q-2 (user, after S-7):** which OpenRouter model id becomes the default
-  `ORACLE_OPENROUTER_MODEL`, and whether to go on if it misses any of S-7's checks. S-9 waits
-  for it.
+  `ORACLE_OPENROUTER_MODEL`, which (if any) is its fallback (D-34), and whether
+  to go on if it misses any of S-7's checks. S-9 waits for it.
 
 ## Steps
 
@@ -322,7 +350,12 @@ is its own plan in that app's repo (S-5).
   (`repetition_penalty`, `min_p`, `top_k`, `seed`, `stop`). Then three tiny requests (8 tokens
   each): one with `provider: {"data_collection": "deny"}` (is any provider left?), one raw
   `/completions` with a Mistral `[INST]` prompt (works at all?), one with 6 `stop` strings
-  (accepted?).
+  (accepted?). Then one with `models` naming the model and a fallback (D-34), and `GET /key` for
+  the key's limit (D-36). A guardrail 404 on any of them is reported as the account's setting, not
+  as the model being unavailable (D-33).
+- The model is not the local one: OpenRouter has Cydonia v4.1, this machine runs an uncensored
+  v4.3 fine-tune. Refusals and voice (check 5) are therefore the result to look at first. Run a
+  candidate fallback through the same cases with `--model`.
 - Cases, each run `--runs` times on both targets, at npc_maker's own samplers:
 
   | Case | npc_maker call | Measured |
@@ -355,18 +388,24 @@ is its own plan in that app's repo (S-5).
 - Files: `oracle/server.py` (engine `openrouter`), `oracle/tests/test_openrouter.py`,
   `oracle/tests/fake_openrouter.py`, `oracle/CLAUDE.md`.
 - Interfaces: D-11, D-12, and D-13's `openrouter` values. Settings: `ORACLE_OPENROUTER_MODEL`,
-  `ORACLE_MAX_CONTEXT`, `ORACLE_OPENROUTER_DATA`, `ORACLE_OPENROUTER_URL` (default
-  `https://openrouter.ai/api/v1`, overridden by the tests), `ORACLE_KEY_FILE` (default
+  `ORACLE_OPENROUTER_FALLBACK`, `ORACLE_MAX_CONTEXT`, `ORACLE_OPENROUTER_DATA`,
+  `ORACLE_OPENROUTER_URL` (default `https://openrouter.ai/api/v1`, overridden by the tests),
+  `ORACLE_KEY_FILE` (default
   `/run/secrets/openrouter-key`). `/health`'s `engine_up` is true when the key file is readable
-  and OpenRouter answered `/models` for the configured id in the last 5 minutes; otherwise false,
-  with a `reason`.
+  and, in the last 5 minutes, OpenRouter accepted the key at `/key` with `limit_remaining` above 0
+  (or no limit) and listed the configured id in `/models`; otherwise false, with a `reason`. A
+  refused request sets it false at once (D-36).
 - Values: headers `HTTP-Referer: https://github.com/JotunheimPress/ai_ecosystem` and
   `X-Title: AI Ecosystem`; the key is never logged, and is not in any error text.
 - Check: `python3 -m unittest discover -s oracle/tests` passes, against the fake, for: each
   mapping and dropped field in D-11; a 422 on `grammar`, on the KoboldCPP endpoints and on
   Oracle's own; a stream arriving token by token; abort mid-stream and the client closing its
   connection each close the fake's connection within 1 s; a 401, a 402, a 429 and a timeout each
-  become a 502 with the reason; a missing key file gives `engine_up: false`. S-1's tests still pass.
+  become a 502 with the reason; `engine_up: false`, with its reason, for a missing key file, a
+  revoked key while `/models` still answers, a key with no limit left, and after a 402 or a guardrail
+  404 (true again after a request succeeds); `min_p` dropped and listed in `X-Oracle-Dropped` when
+  the endpoints don't support it, and passed when they do; the fallback sent only when set. S-1's
+  tests still pass.
 - Needs: S-1 (S-7 may change D-11 first).
 - Ticket: JotunheimPress/ai_ecosystem#37
 
@@ -376,15 +415,18 @@ is its own plan in that app's repo (S-5).
   - `stack oracle key`: reads the key from stdin and replaces the podman secret (D-8); recreates
     `oracle-local` so it is mounted.
   - `stack route openrouter`: refuses, with the reason, when there is no key or no
-    `ORACLE_OPENROUTER_MODEL`; otherwise as D-14.
+    `ORACLE_OPENROUTER_MODEL`. Otherwise it sends one request of a few tokens with that key and model
+    before switching (a fraction of a cent), and if it is refused, stays on the current route and
+    prints why: a guardrail 404 points to the workspace's guardrail settings (D-33). Then as D-14.
   - `backend_wanted koboldcpp` skips the local model while routed to OpenRouter (as for `halo`);
     `route_name` → `openrouter (<model id>)`; `status --json` `route.where` gains `"openrouter"`.
   - `stack install oracle` writes the Phase B settings of D-9, with the model id from Q-2.
   - `stack doctor`: routed to OpenRouter with no key; `engine_up: false` with its reason.
 - Check: on a scratch network with the fake from S-8 as the upstream: `stack route openrouter`
   then `curl localhost:5001/api/v1/model` → `openrouter/<id>`, and `stack route local` puts it
-  back; `stack up` doesn't start `koboldcpp-local` while routed to OpenRouter; bash `-n` and the
-  existing `stack-ui/tests` pass.
+  back; with the fake refusing the test request (401, 402, guardrail 404), the route stays as it
+  was and the reason is printed; `stack up` doesn't start `koboldcpp-local` while routed to
+  OpenRouter; bash `-n` and the existing `stack-ui/tests` pass.
 - Needs: S-4, S-8, Q-2 (for the default model id; the fake works without it).
 - Ticket: JotunheimPress/ai_ecosystem#38
 
@@ -411,6 +453,7 @@ is its own plan in that app's repo (S-5).
   the openrouter target, within one per case; the abort shows in OpenRouter's activity log as a
   cut-off request; after `stack route local`, `curl localhost:5001/api/v1/model` names the local
   GGUF again.
+- After: delete `~/.config/ai-ecosystem/openrouter.key` (D-21).
 - Undo: `stack route local`; `podman secret rm oracle-openrouter-key`; recreate `oracle-local`.
 - Needs: S-7, S-9, S-10, Q-1.
 - Ticket: JotunheimPress/ai_ecosystem#40
@@ -439,7 +482,11 @@ is its own plan in that app's repo (S-5).
    deny`** → S-7 finds it before S-8 is built, and the plan changes (S-7 says stop).
 5. **Key out of credit, revoked, rate-limited, or the network slow; or a stopped reply that keeps
    generating and billing** → a 502 naming the reason, `engine_up: false` so the dashboard and
-   `stack doctor` say why, D-12's timeouts, and abort closing the upstream (S-8 tests each).
+   `stack doctor` say why (D-36), D-12's timeouts, and abort closing the upstream (S-8 tests each).
+6. **The account's guardrail blocks the chosen model, so the route switches and every request
+   fails** → S-9's test request refuses the switch and says so (D-33).
+7. **The model's only provider goes away** → the fallback, if one is set (D-34); otherwise a 502
+   naming the reason. Never the local model by itself (D-6 applies in both directions).
 
 ## Not doing
 
@@ -447,6 +494,10 @@ is its own plan in that app's repo (S-5).
   Oracle (set a credit limit on the key in OpenRouter instead).
 - llama.cpp's `llama-server` as an engine instead of KoboldCPP: a later plan, once apps are on
   Oracle's API. It would need an answer for the dashboard's model switching (KoboldCPP admin).
+- Grammar on the OpenRouter route: Rhapsode's calls get a 422 and it uses its template quests.
+  Parasail lists `structured_outputs` for Cydonia, so JSON-schema quests could be a later plan in
+  narrative_engine.
+- Managing the OpenRouter account and its keys: that is `orctl` (#79). Phase B doesn't wait for it.
 - Image, sound or decisions through Oracle; Fortuna stays as it is.
 - Removing the KoboldCPP endpoints from Oracle (after the app migrations).
 - Moving any app: each app's own plan (S-5).
