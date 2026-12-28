@@ -307,14 +307,15 @@ class InfrastructureView(_Cards):
         sub = (f'{esc(heading)}{" · " + esc(addr) if addr else ""}'
                f' <span class="su-dim">· {esc(a.get("desc"))}</span>')
         local = a.get("local") or {}
-        remote = cap == "text" and self._route().get("where") != "local"
+        route_where = self._route().get("where") or "local"
+        remote = cap == "text" and route_where != "local"
         if cap == "text-service":
             # A hosted route reads as its label and model id (S-10): "OpenRouter: <model id>".
             o = b.get("oracle") or {}
             if o.get("engine") and o.get("engine") != "koboldcpp" and o.get("model"):
                 sub += f' <span class="su-dim">· {esc(self._ENGINES.get(o["engine"], o["engine"]))}: {esc(o["model"])}</span>'
         if cap == "text":
-            body = self._kobold_body(a, b.get("kobold") or {}, local, remote)
+            body = self._kobold_body(a, b.get("kobold") or {}, local, remote, route_where)
         elif cap == "text-service":
             body = self._oracle_body(a, b.get("oracle") or {})
         elif cap == "image-sound":
@@ -398,10 +399,20 @@ class InfrastructureView(_Cards):
             rows.append(self._kv("Apps", '<span class="su-dim">still reach KoboldCPP directly</span>'))
         return "".join(rows)
 
-    def _kobold_body(self, a: dict, k: dict, local: dict, remote: bool) -> str:
+    def _kobold_body(self, a: dict, k: dict, local: dict, remote: bool,
+                     route_where: str = "local") -> str:
         rows = []
         if remote:
-            rows.append(self._kv("Served by", f'Halo <span class="su-dim">({esc(k.get("text_route") or "")})</span>'))
+            # Name the real route (S-10): a hosted provider by label and model, Halo as Halo.
+            p = next((q for q in self._providers() if q["name"] == route_where), None)
+            if p:
+                served = (f'{esc(p.get("label") or route_where)} '
+                          f'<span class="su-dim">({esc(p.get("model") or "no model set")})</span>')
+            elif route_where == "halo":
+                served = f'Halo <span class="su-dim">({esc(k.get("text_route") or "")})</span>'
+            else:
+                served = esc(route_where)
+            rows.append(self._kv("Served by", served))
             state = local.get("state") or "unknown"
             cls = "su-good" if state == "up" else "su-dim"
             rows.append(self._kv("Local copy", f'<span class="{cls}">{esc(state)}</span>'

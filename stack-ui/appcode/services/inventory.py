@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -145,18 +146,59 @@ def text_is_local() -> bool:
     return text_route().startswith("koboldcpp-local:")
 
 
+LOCAL_KOBOLD_CONTAINER = os.environ.get("KOBOLD_CONTAINER", "koboldcpp-local")
+
+
+def _route_hop() -> str:
+    """The router's raw hop from route.conf (koboldcpp-local:5001 | <host>:5001 |
+    oracle-local:5001) — unlike text_route(), which resolves Oracle to its engine."""
+    try:
+        m = re.search(r"set \$kobold_up\s+([^;\s]+)\s*;", ROUTE_FILE.read_text())
+    except OSError:
+        m = None
+    return m.group(1) if m else "koboldcpp-local:5001"
+
+
+def _local_kobold_get(path: str) -> str | None:
+    """The LOCAL container's own answer to a KoboldCPP read, bypassing the router.
+
+    localhost:5001 is the router, and while text is routed elsewhere (Halo, or a hosted
+    provider, S-10) it answers for whoever is serving — so a model read through it would
+    name somebody else's model as this machine's. KoboldCPP publishes no host port, so
+    the local copy is asked inside its own container, the way `stack`'s own
+    `kobold_local_model` does. Best-effort: any failure is just None.
+    """
+    try:
+        out = subprocess.run(
+            ["podman", "exec", LOCAL_KOBOLD_CONTAINER, "curl", "-sf", "-m", "3",
+             f"http://127.0.0.1:5001{path}"],
+            capture_output=True, text=True, timeout=6)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0 or not out.stdout.strip():
+        return None
+    try:
+        return json.loads(out.stdout)
+    except ValueError:
+        return None
+
+
 def running_model() -> str | None:
     """What KoboldCPP has actually LOADED, straight from its own API.
 
     The selection on disk and the model in VRAM are different facts, and the gap between
     them is the whole reason a restart button exists. Best-effort: if it's down, that's
-    not an error, it's just None.
+    not an error, it's just None. While text is routed away the read goes to the local
+    container directly, so "loaded" stays a fact about THIS machine's VRAM.
     """
-    try:
-        with urllib.request.urlopen("http://localhost:5001/api/v1/model", timeout=2) as r:
-            name = json.load(r).get("result") or ""
-    except (urllib.error.URLError, OSError, ValueError, TimeoutError):
-        return None
+    if _route_hop() != "koboldcpp-local:5001":
+        name = (_local_kobold_get("/api/v1/model") or {}).get("result") or ""
+    else:
+        try:
+            with urllib.request.urlopen("http://localhost:5001/api/v1/model", timeout=2) as r:
+                name = json.load(r).get("result") or ""
+        except (urllib.error.URLError, OSError, ValueError, TimeoutError):
+            return None
     # Kobold reports "koboldcpp/<name>" with the extension stripped, and just "inactive"
     # while its model is released (`stack gpu-release`): running, nothing loaded.
     return name.split("/", 1)[-1] or None
@@ -173,7 +215,11 @@ DEFAULT_CONTEXT = 8192          # KoboldCPP's own, used when model.env sets none
 
 
 def running_context() -> int | None:
-    """The context window KoboldCPP was started with, from its own API."""
+    """The context window KoboldCPP was started with, from its own API — the local
+    container directly while text is routed away (see running_model)."""
+    if _route_hop() != "koboldcpp-local:5001":
+        data = _local_kobold_get("/api/extra/true_max_context_length") or {}
+        return int(data.get("value") or 0) or None
     try:
         with urllib.request.urlopen(
                 "http://localhost:5001/api/extra/true_max_context_length", timeout=2) as r:

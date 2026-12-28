@@ -86,3 +86,65 @@ def test_where_openrouter_and_no_providers_field_still_parses(monkeypatch):
 
 
 # --- the router card (needs wapyt; skipped in a venv without it) -----------------
+
+
+# --- the local card's facts stay local when text is routed away (S-10) ----------
+
+
+def _route_file(tmp_path, hop):
+    f = tmp_path / "route.conf"
+    f.write_text(f"set $kobold_up {hop};\n")
+    return f
+
+
+def test_routed_away_loaded_reads_the_local_container(monkeypatch, tmp_path):
+    """Through the router, /api/v1/model answers for whoever is serving (the hosted
+    model); the local card's Loaded must stay a fact about this machine's VRAM, so the
+    read goes into the local container (inventory._local_kobold_get)."""
+    from services import inventory
+
+    monkeypatch.setattr(inventory, "ROUTE_FILE", _route_file(tmp_path, "oracle-local:5001"))
+    calls = []
+
+    def fake_run(argv, **_):
+        calls.append(argv)
+        class R:
+            returncode = 0
+            stdout = '{"result": "koboldcpp/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive"}'
+        return R()
+
+    monkeypatch.setattr(inventory.subprocess, "run", fake_run)
+    assert inventory.running_model() == "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive"
+    assert calls and calls[0][:3] == ["podman", "exec", "koboldcpp-local"]
+
+
+def test_routed_away_context_reads_the_local_container(monkeypatch, tmp_path):
+    from services import inventory
+
+    monkeypatch.setattr(inventory, "ROUTE_FILE", _route_file(tmp_path, "oracle-local:5001"))
+
+    def fake_run(argv, **_):
+        class R:
+            returncode = 0
+            stdout = '{"value": 32768}'
+        return R()
+
+    monkeypatch.setattr(inventory.subprocess, "run", fake_run)
+    assert inventory.running_context() == 32768
+
+
+def test_local_route_still_reads_the_router(monkeypatch, tmp_path):
+    from services import inventory
+
+    monkeypatch.setattr(inventory, "ROUTE_FILE", _route_file(tmp_path, "koboldcpp-local:5001"))
+
+    def fail(*a, **k):
+        raise AssertionError("podman exec used while text is local")
+
+    monkeypatch.setattr(inventory.subprocess, "run", fail)
+
+    def no_router(*a, **k):
+        raise inventory.urllib.error.URLError("no router in the test")
+
+    monkeypatch.setattr(inventory.urllib.request, "urlopen", no_router)
+    assert inventory.running_model() is None      # the router is unreachable here: best-effort None
