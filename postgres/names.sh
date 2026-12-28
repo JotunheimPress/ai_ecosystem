@@ -5,7 +5,7 @@
 # `postgres`, a name people give their own databases.
 #
 # Everyday commands (status, `stack db`, backups, doctor) only look: pg_resolve finds where ours
-# is, in one podman call, and moves nothing. Only start.sh moves it, under its lock: `--setup`
+# is, and moves nothing. Only start.sh moves it, under its lock: `--setup`
 # (`stack install postgres`) renames it while it runs, with no outage, and any start creates it
 # under the new name after stopping the old one.
 #
@@ -31,23 +31,33 @@ pg_ours() {   # $1 = container: created by ai-stack (its config label), not some
   [[ -n "$(pg_label "$1")" ]]
 }
 
-# pg_where: what is under each name, from one podman call. Sets PG_NEW and PG_OLD to ours,
+# pg_where: what is under each name. Sets PG_NEW and PG_OLD to ours,
 # foreign (someone else's: no ai-stack label), none, or unknown (podman didn't answer).
 # Returns 0, so it is safe under set -e.
 pg_where() {
-  local out name label filters=(--filter "name=^${PG_NEW_CONTAINER}\$")
+  # Names first, then each one's label with pg_label (podman inspect): podman 6 turned the
+  # `podman ps` template's .Labels into a key=value slice, where `index .Labels "…"` fails
+  # (rc 125), which read as "podman did not answer" and stopped every start cold.
+  local out name label kind filters=(--filter "name=^${PG_NEW_CONTAINER}\$")
   PG_NEW=none PG_OLD=none
   [[ -n $PG_LEGACY_CONTAINER ]] && filters+=(--filter "name=^${PG_LEGACY_CONTAINER}\$")
-  if ! out="$(podman ps -a "${filters[@]}" --format '{{.Names}}	{{index .Labels "ai-stack.config"}}' 2>/dev/null)"; then
+  if ! out="$(podman ps -a "${filters[@]}" --format '{{.Names}}' 2>/dev/null)"; then
     PG_NEW=unknown
     [[ -z $PG_LEGACY_CONTAINER ]] || PG_OLD=unknown
     return 0
   fi
-  while IFS=$'\t' read -r name label; do
+  while IFS= read -r name; do
     [[ -n $name ]] || continue
-    [[ -n $label && $label != "<no value>" ]] && label=ours || label=foreign
-    if [[ $name == "$PG_NEW_CONTAINER" ]]; then PG_NEW=$label
-    elif [[ -n $PG_LEGACY_CONTAINER && $name == "$PG_LEGACY_CONTAINER" ]]; then PG_OLD=$label
+    # No answer is not "someone else's": start.sh would leave ours running and start a second
+    # server on its data. So a failed inspect leaves both unknown, as a failed ps does.
+    if ! label="$(pg_label "$name")"; then
+      PG_NEW=unknown
+      [[ -z $PG_LEGACY_CONTAINER ]] || PG_OLD=unknown
+      return 0
+    fi
+    [[ -n $label && $label != "<no value>" ]] && kind=ours || kind=foreign
+    if [[ $name == "$PG_NEW_CONTAINER" ]]; then PG_NEW=$kind
+    elif [[ -n $PG_LEGACY_CONTAINER && $name == "$PG_LEGACY_CONTAINER" ]]; then PG_OLD=$kind
     fi
   done <<<"$out"
   return 0

@@ -21,6 +21,8 @@ releases*).
 - `stack install` of the router, Oracle, the dashboard (`stackui`), the boot service or the `stack`
   command on your PATH no longer ends in "install failed" on a machine with no GPU, or with a GPU
   driver problem: none of them uses one.
+- The database starts again on podman 6, where `stack up` and every boot ended in "not up: postgres"
+  (#80).
 
 ## 1.8.1 — 2026-12-20
 

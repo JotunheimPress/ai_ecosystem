@@ -37,12 +37,13 @@ echo "$*" >> {f}/log
 case "$1 $2" in
   "volume exists") [ -e {f}/volume ] ;;
   "container exists") [ -e {f}/engine-down ] && exit 125; [ -e {f}/container-$3 ] ;;
-  "inspect -f") case "$3" in *Labels*) cat {f}/label-$4 2>/dev/null || true ;;
+  "inspect -f") case "$3" in *Labels*) [ -e {f}/inspect-fails ] && exit 125; cat {f}/label-$4 2>/dev/null || true ;;
                   *Networks*) cat {f}/networks-$4 2>/dev/null || true ;; *) echo running ;; esac ;;
   "run --rm") [ -e {f}/data ] ;;
   "ps -a") [ -e {f}/engine-down ] && exit 125
+           case "$*" in *Labels*) exit 125 ;; esac      # as podman 6 does: not a map there
            for c in {f}/container-*; do [ -e "$c" ] || continue; n=${{c##*/container-}}
-             printf '%s\t%s\n' "$n" "$(cat {f}/label-$n 2>/dev/null)"; done ;;
+             echo "$n"; done ;;
   *) if [ "$1" = rename ]; then
        [ -e {f}/rename-fails ] && exit 1
        mv {f}/container-$2 {f}/container-$3; [ -e {f}/label-$2 ] && mv {f}/label-$2 {f}/label-$3
@@ -271,6 +272,16 @@ def test_an_unreachable_engine_changes_nothing(fake):
     assert not _acts_on(_log(f), "postgres") and "run -d" not in _log(f)
 
 
+def test_a_failed_inspect_changes_nothing(fake):
+    """Ours is there but podman doesn't say whose it is: a start must not run a second server."""
+    env, f, state = fake
+    state.mkdir(), (f / "volume").touch(), (f / "data").touch(), (f / "inspect-fails").touch()
+    (f / "container-postgres").touch(), (f / "label-postgres").write_text("old")
+    r = _run(env)
+    assert r.returncode == 1 and "podman did not answer" in r.stderr
+    assert not any(l.startswith(("run -d", "stop", "rm", "rename")) for l in _log(f).splitlines())
+
+
 def test_scratch_names_never_touch_the_real_container(fake):
     env, f, state = fake
     state.mkdir(), (f / "volume").touch(), _old_container(f)
@@ -302,7 +313,7 @@ def stack(tmp_path):
     eco, bin_, log = tmp_path / "eco", tmp_path / "bin", tmp_path / "log"
     eco.mkdir(), bin_.mkdir()
     for name, body in {"podman": f'echo "$*" >> {log}\ncase "$*" in *pg_isready*) exit ${{PG_READY:-0}};;\n'
-                                  f'  "ps -a"*) printf "postgres-local\\tx\\n";; esac\nexit 0\n',
+                                  f'  "ps -a"*) echo postgres-local;; "inspect -f"*Labels*) echo x;; esac\nexit 0\n',
                        "curl": "exit 7\n", "systemctl": "exit 1\n"}.items():
         (bin_ / name).write_text("#!/bin/sh\n" + body)
         (bin_ / name).chmod(0o755)
@@ -576,7 +587,7 @@ exit 0
 def test_stack_finds_ours_under_the_old_name_and_moves_nothing(stack, tmp_path):
     run, eco = stack
     (eco / "postgres").mkdir()
-    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres\\told\\n' ;;")
+    _stack_podman(tmp_path, "  \"ps -a\") echo postgres ;;\n  \"inspect -f\") echo x ;;")
     _, out = run("status", "--json")
     assert "exec postgres pg_isready" in out and "exec postgres-local" not in out
     assert "rename" not in out
@@ -587,7 +598,7 @@ def test_stack_finds_ours_under_the_old_name_and_moves_nothing(stack, tmp_path):
 def test_stack_never_stops_someone_elses_container(stack, tmp_path):
     run, eco = stack
     (eco / "postgres").mkdir()
-    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\t\\npostgres\\t\\n' ;;")
+    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\npostgres\\n' ;;")
     _, out = run("down", "backends")
     assert "stop fortuna-local" in out and "stop postgres" not in out
 
@@ -595,7 +606,7 @@ def test_stack_never_stops_someone_elses_container(stack, tmp_path):
 def test_stack_never_takes_someone_elses_postgres_local_for_mimir(stack, tmp_path):
     run, eco = stack
     (eco / "postgres").mkdir()
-    _stack_podman(tmp_path, "  \"ps -a\") printf 'postgres-local\\t\\n' ;;")
+    _stack_podman(tmp_path, "  \"ps -a\") echo postgres-local ;;")
     r, out = run("status", "--json")
     assert not _apps(r)["postgres"]["up"] and "pg_isready" not in out
 
@@ -605,7 +616,8 @@ def test_stack_stops_it_under_the_lock(stack, tmp_path):
     run, eco = stack
     (eco / "postgres").mkdir()
     lock = eco / "postgres" / ".lock"
-    _stack_podman(tmp_path, f"""  "ps -a") printf 'postgres\\tx\\n' ;;
+    _stack_podman(tmp_path, f"""  "ps -a") echo postgres ;;
+  "inspect -f") echo x ;;
   "stop postgres") flock -n {lock} true && echo free >> {tmp_path / "log"} || echo held >> {tmp_path / "log"} ;;""")
     _, out = run("down", "postgres")
     assert "stop postgres\nheld" in out and "free" not in out
@@ -618,7 +630,7 @@ def test_stack_follows_it_to_its_new_name_after_a_start(stack, tmp_path):
     run, eco = stack
     (eco / "postgres").mkdir()
     m = tmp_path / "moved"
-    _stack_podman(tmp_path, f"""  "ps -a") if [ -e {m} ]; then printf 'postgres-local\\tx\\n'; else printf 'postgres\\tx\\n'; fi ;;
+    _stack_podman(tmp_path, f"""  "ps -a") if [ -e {m} ]; then echo postgres-local; else echo postgres; fi ;;
   "run -d") touch {m} ;;
   "exec postgres") exit 1 ;;
   "exec postgres-local") [ -e {m} ]; exit $? ;;
