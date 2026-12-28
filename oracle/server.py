@@ -58,8 +58,10 @@ PROVIDER_SETTING = re.compile(r"^ORACLE_[A-Z0-9]+_(MODEL|FALLBACK|DATA)$")
 def is_setting(name: str) -> bool:
     return name in SETTINGS or PROVIDER_SETTING.match(name) is not None
 DEFAULTS = {"ORACLE_ROUTE": "local", "ORACLE_KOBOLD_URL": "http://koboldcpp-local:5001",
-            "ORACLE_MAX_CONTEXT": "32768", "ORACLE_KEY_DIR": "/run/secrets",
-            "ORACLE_OPENROUTER_DATA": "deny"}
+            "ORACLE_KEY_DIR": "/run/secrets", "ORACLE_OPENROUTER_DATA": "deny"}
+# ORACLE_MAX_CONTEXT has no default: it is a CEILING, and 32768 was the local model's
+# value, not a hosted model's. A hosted engine serves the model's own context_length
+# (D-35's endpoints listing) unless the ceiling is set explicitly.
 # Hop-by-hop headers (RFC 9110 7.6.1) and the framing headers this process sets itself.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
        "te", "trailer", "trailers", "transfer-encoding", "upgrade", "content-length", "host"}
@@ -103,10 +105,11 @@ def load_settings(environ=os.environ) -> dict:
             raise ValueError(f"ORACLE_KOBOLD_URL must be http://host:port, not {s['ORACLE_KOBOLD_URL']!r}")
     if s["ORACLE_OPENROUTER_DATA"] not in ("deny", "allow"):
         raise ValueError(f"ORACLE_OPENROUTER_DATA must be deny or allow, not {s['ORACLE_OPENROUTER_DATA']!r}")
-    try:
-        int(s["ORACLE_MAX_CONTEXT"])
-    except ValueError:
-        raise ValueError(f"ORACLE_MAX_CONTEXT must be a number, not {s['ORACLE_MAX_CONTEXT']!r}") from None
+    if s.get("ORACLE_MAX_CONTEXT"):
+        try:
+            int(s["ORACLE_MAX_CONTEXT"])
+        except ValueError:
+            raise ValueError(f"ORACLE_MAX_CONTEXT must be a number, not {s['ORACLE_MAX_CONTEXT']!r}") from None
     return s
 
 
@@ -370,7 +373,8 @@ class HostedEngine:
         self.model = settings.get(f"ORACLE_{name.upper()}_MODEL") or None
         self.fallback = settings.get(f"ORACLE_{name.upper()}_FALLBACK") or None
         self.deny = settings.get(f"ORACLE_{name.upper()}_DATA", "deny") == "deny"
-        self.max_context = int(settings.get("ORACLE_MAX_CONTEXT", "32768"))
+        mx = settings.get("ORACLE_MAX_CONTEXT")
+        self.max_context = int(mx) if mx else None   # None: the model's own context wins
         self.key_dir = settings.get("ORACLE_KEY_DIR", "/run/secrets")
         self.connect_timeout = HOSTED_CONNECT_TIMEOUT
         self.first_byte_timeout = HOSTED_FIRST_BYTE_TIMEOUT
@@ -468,7 +472,10 @@ class HostedEngine:
 
     def capabilities(self) -> dict:
         info = self._endpoints()
-        context = min(info[0], self.max_context) if info and isinstance(info[0], int) else self.max_context
+        if info and isinstance(info[0], int):
+            context = min(info[0], self.max_context) if self.max_context else info[0]
+        else:
+            context = self.max_context          # unknown listing: the ceiling, or None
         up, reason = self.health()
         return {"engine": self.name, "where": self.route, "model": self.model, "context": context,
                 "leaves_machine": True, "engine_up": up, "reason": reason,
@@ -732,8 +739,10 @@ def make_handler(oracle: Oracle):
                                             "engine": engine.name})
                 if path == "/api/extra/true_max_context_length":
                     info = engine._endpoints()
-                    value = min(info[0], engine.max_context) if info and isinstance(info[0], int) \
-                        else engine.max_context
+                    if info and isinstance(info[0], int):
+                        value = min(info[0], engine.max_context) if engine.max_context else info[0]
+                    else:
+                        value = engine.max_context
                     return self._json(200, {"value": value})
             if self.command == "POST" and path == "/api/extra/tokencount":
                 text = self._json_body().get("prompt")

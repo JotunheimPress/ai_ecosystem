@@ -38,11 +38,14 @@ if [ "${1:-}" = --setup ]; then
             [[ "${val}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad ${var}: ${val}" >&2; exit 1; }
             extra+="${var}=${val}"$'\n'
         done
-        mc="${ORACLE_MAX_CONTEXT:-32768}"; data="${ORACLE_OPENROUTER_DATA:-deny}"
-        [[ "${mc}" =~ ^[0-9]+$ ]] || { echo "bad ORACLE_MAX_CONTEXT: ${mc}" >&2; exit 1; }
+        data="${ORACLE_OPENROUTER_DATA:-deny}"
+        # No ORACLE_MAX_CONTEXT by default (a hosted engine serves the model's own context;
+        # the ceiling is opt-in). When provided, it must be a number.
+        mc="${ORACLE_MAX_CONTEXT:-}"
+        [ -n "${mc}" ] && { [[ "${mc}" =~ ^[0-9]+$ ]] || { echo "bad ORACLE_MAX_CONTEXT: ${mc}" >&2; exit 1; }; }
         [[ "${data}" =~ ^(deny|allow)$ ]] || { echo "bad ORACLE_OPENROUTER_DATA: ${data}" >&2; exit 1; }
-        printf '# Written by stack (stack route). Parsed, never sourced, by oracle/server.py.\nORACLE_ROUTE=%s\nORACLE_KOBOLD_URL=%s\nORACLE_MAX_CONTEXT=%s\nORACLE_OPENROUTER_DATA=%s\n%s' \
-            "${route}" "${url}" "${mc}" "${data}" "${extra}" > "${STATE}/oracle.env.tmp"
+        printf '# Written by stack (stack route). Parsed, never sourced, by oracle/server.py.\nORACLE_ROUTE=%s\nORACLE_KOBOLD_URL=%s\n%sORACLE_OPENROUTER_DATA=%s\n%s' \
+            "${route}" "${url}" "$([ -n "${mc}" ] && printf 'ORACLE_MAX_CONTEXT=%s\n' "${mc}")" "${data}" "${extra}" > "${STATE}/oracle.env.tmp"
         mv "${STATE}/oracle.env.tmp" "${STATE}/oracle.env"
         echo "Oracle settings written to ${STATE}/oracle.env (route ${route})"
     fi

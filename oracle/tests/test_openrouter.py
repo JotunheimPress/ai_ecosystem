@@ -242,6 +242,8 @@ class Refusals(HostedCase):
 
 
 class KoboldShapes(HostedCase):
+    fake_kwargs = {"supported": ["top_k"]}     # so the model's own context is known
+
     def test_koboldcpp_only_endpoints(self):
         self.assertEqual(self.jreq("GET", "/api/v1/model")[:2],
                          (200, {"result": f"openrouter/{MODEL}"}))
@@ -249,7 +251,7 @@ class KoboldShapes(HostedCase):
                          (200, {"result": "Oracle", "version": server.VERSION,
                                 "engine": "openrouter"}))
         self.assertEqual(self.jreq("GET", "/api/extra/true_max_context_length")[:2],
-                         (200, {"value": 32768}))        # min(model's 131072, ORACLE_MAX_CONTEXT)
+                         (200, {"value": self.fake.context}))   # no ceiling: the model's own
         self.assertEqual(self.jreq("POST", "/api/extra/tokencount", {"prompt": "1234567"})[:2],
                          (200, {"value": 2}))            # ceil(7 / 3.5)
 
@@ -268,7 +270,7 @@ class KoboldShapes(HostedCase):
         st, d, _ = self.jreq("GET", "/oracle/v1/capabilities")
         self.assertEqual(st, 200)
         self.assertEqual(d, {"engine": "openrouter", "where": "openrouter", "model": MODEL,
-                             "context": 32768, "leaves_machine": True, "engine_up": True,
+                             "context": 131072, "leaves_machine": True, "engine_up": True,
                              "reason": None,
                              "features": {"grammar": False, "json_schema": False, "seed": True,
                                           "dry": False, "xtc": False, "prompt_cache": False,
@@ -296,6 +298,16 @@ class WithBasePath(HostedCase):
         self.assertEqual(self.oracle.engine._endpoints(), (self.fake.context, self.fake.supported))
 
 
+
+
+class SmallCeiling(HostedCase):
+    """An explicit ORACLE_MAX_CONTEXT still caps a bigger model (the local 12 GB story)."""
+
+    max_context = 8192
+
+    def test_the_ceiling_caps_the_model(self):
+        self.assertEqual(self.jreq("GET", "/api/extra/true_max_context_length")[:2],
+                         (200, {"value": 8192}))
 
 
 class WideCeiling(HostedCase):
@@ -532,7 +544,7 @@ class Settings(unittest.TestCase):
     def test_load_settings_defaults(self):
         s = server.load_settings({})
         self.assertEqual(s["ORACLE_ROUTE"], "local")
-        self.assertEqual(s["ORACLE_MAX_CONTEXT"], "32768")
+        self.assertNotIn("ORACLE_MAX_CONTEXT", s)   # no ceiling unless set: hosted serves the model's own
         self.assertEqual(s["ORACLE_OPENROUTER_DATA"], "deny")
         self.assertEqual(s["ORACLE_KEY_DIR"], "/run/secrets")
 
