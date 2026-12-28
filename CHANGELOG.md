@@ -16,6 +16,8 @@ releases*).
 
 ## Unreleased
 
+## 1.8.2 — 2026-12-28
+
 ### Fixed
 
 - `stack install` of the router, Oracle, the dashboard (`stackui`), the boot service or the `stack`
