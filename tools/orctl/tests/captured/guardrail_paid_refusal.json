@@ -1,0 +1,15 @@
+{
+ "note": "the enforcement proof: a paid model request through a key in the gated workspace returns 404 with the guardrail message (propagation delay was minutes \u2014 the same request succeeded twice during the delay window)",
+ "request": {
+  "key": "AI Ecosystem Dev (Test Workspace)",
+  "method": "POST",
+  "model": "openai/gpt-5.4",
+  "path": "/chat/completions"
+ },
+ "response": {
+  "error": {
+   "message": "0 endpoints out of 2 requested are available matching your guardrail restrictions and data policy. We removed them for the following reasons..."
+  }
+ },
+ "status": 404
+}

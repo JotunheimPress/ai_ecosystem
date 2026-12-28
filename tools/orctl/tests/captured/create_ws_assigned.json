@@ -1,0 +1,41 @@
+{
+ "note": "the raw key is at the TOP level of the response body, not inside data",
+ "request": {
+  "body": {
+   "name": "AI Ecosystem Dev",
+   "workspace_id": "1f0d6431-10e9-47e7-982a-d7da82911f0d"
+  },
+  "method": "POST",
+  "path": "/keys"
+ },
+ "response": {
+  "data": {
+   "byok_usage": 0,
+   "byok_usage_daily": 0,
+   "byok_usage_monthly": 0,
+   "byok_usage_weekly": 0,
+   "created_at": "2026-12-20T23:21:31.218Z",
+   "creator_user_id": "user_3FYZlMIURxjrlQZUQ2vrxxeZYue",
+   "disabled": false,
+   "expires_at": null,
+   "external_user": null,
+   "hash": "50ffdfa1629cb1f3f4cb21055c59dcdd947696322f50b3aec4c91350269188be",
+   "include_byok_in_limit": false,
+   "label": "sk-or-v1-bb2...d90",
+   "last_used_at": null,
+   "limit": null,
+   "limit_remaining": null,
+   "limit_reset": null,
+   "name": "AI Ecosystem Dev",
+   "tags": [],
+   "updated_at": null,
+   "usage": 0,
+   "usage_daily": 0,
+   "usage_monthly": 0,
+   "usage_weekly": 0,
+   "workspace_id": "1f0d6431-10e9-47e7-982a-d7da82911f0d"
+  },
+  "key": "<REDACTED>"
+ },
+ "status": 201
+}

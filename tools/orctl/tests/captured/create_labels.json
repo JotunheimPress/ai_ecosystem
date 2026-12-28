@@ -1,0 +1,43 @@
+{
+ "request": {
+  "body": {
+   "labels": [
+    "orctl",
+    "probe"
+   ],
+   "name": "orctl-probe-labels"
+  },
+  "method": "POST",
+  "path": "/keys"
+ },
+ "response": {
+  "data": {
+   "byok_usage": 0,
+   "byok_usage_daily": 0,
+   "byok_usage_monthly": 0,
+   "byok_usage_weekly": 0,
+   "created_at": "2026-12-20T22:49:46.585Z",
+   "creator_user_id": "user_3FYZlMIURxjrlQZUQ2vrxxeZYue",
+   "disabled": false,
+   "expires_at": null,
+   "external_user": null,
+   "hash": "dbcc4bba4099668cc0228854394f3be53806daad660372ca5db3f8204734c8c7",
+   "include_byok_in_limit": false,
+   "label": "sk-or-v1-161...62d",
+   "last_used_at": null,
+   "limit": null,
+   "limit_remaining": null,
+   "limit_reset": null,
+   "name": "orctl-probe-labels",
+   "tags": [],
+   "updated_at": null,
+   "usage": 0,
+   "usage_daily": 0,
+   "usage_monthly": 0,
+   "usage_weekly": 0,
+   "workspace_id": "a9f799c8-5b4f-5118-b3aa-fb9fe0b6d148"
+  },
+  "key": "<REDACTED>"
+ },
+ "status": 201
+}

@@ -1,0 +1,40 @@
+{
+ "request": {
+  "body": {
+   "limit": 1.0,
+   "name": "orctl-probe-limit"
+  },
+  "method": "POST",
+  "path": "/keys"
+ },
+ "response": {
+  "data": {
+   "byok_usage": 0,
+   "byok_usage_daily": 0,
+   "byok_usage_monthly": 0,
+   "byok_usage_weekly": 0,
+   "created_at": "2026-12-20T22:49:38.798Z",
+   "creator_user_id": "user_3FYZlMIURxjrlQZUQ2vrxxeZYue",
+   "disabled": false,
+   "expires_at": null,
+   "external_user": null,
+   "hash": "401093dedaf6346ae95f85e11d29f19b677b7f69caff6ce0cc0ec61032e8d813",
+   "include_byok_in_limit": false,
+   "label": "sk-or-v1-621...675",
+   "last_used_at": null,
+   "limit": 1,
+   "limit_remaining": 1,
+   "limit_reset": null,
+   "name": "orctl-probe-limit",
+   "tags": [],
+   "updated_at": null,
+   "usage": 0,
+   "usage_daily": 0,
+   "usage_monthly": 0,
+   "usage_weekly": 0,
+   "workspace_id": "a9f799c8-5b4f-5118-b3aa-fb9fe0b6d148"
+  },
+  "key": "<REDACTED>"
+ },
+ "status": 201
+}

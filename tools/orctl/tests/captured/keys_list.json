@@ -1,0 +1,38 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "path": "/keys"
+ },
+ "response": {
+  "data": [
+   {
+    "byok_usage": 0,
+    "byok_usage_daily": 0,
+    "byok_usage_monthly": 0,
+    "byok_usage_weekly": 0,
+    "created_at": "2026-06-23T22:35:28.748Z",
+    "creator_user_id": "user_3FYZlMIURxjrlQZUQ2vrxxeZYue",
+    "disabled": false,
+    "expires_at": null,
+    "external_user": null,
+    "hash": "38ec3ca8a3a2e1cec6f71cc803ccc9bd2211b8ca507067dd9bae471e0ede2cf4",
+    "include_byok_in_limit": false,
+    "label": "sk-or-v1-c85...479",
+    "last_used_at": "2026-12-20T22:45:30.129559307Z",
+    "limit": null,
+    "limit_remaining": null,
+    "limit_reset": null,
+    "name": "Default key",
+    "tags": [],
+    "updated_at": "2026-11-10T19:51:30.368Z",
+    "usage": 126.300278523,
+    "usage_daily": 0.81897541,
+    "usage_monthly": 30.812582713,
+    "usage_weekly": 4.308489,
+    "workspace_id": "a9f799c8-5b4f-5118-b3aa-fb9fe0b6d148"
+   }
+  ]
+ },
+ "status": 200
+}

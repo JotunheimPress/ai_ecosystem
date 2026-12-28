@@ -1,0 +1,58 @@
+{
+ "request": {
+  "body": null,
+  "method": "GET",
+  "path": "/key"
+ },
+ "response": {
+  "data": {
+   "allowed_data_regions": [
+    "global"
+   ],
+   "budgets": [],
+   "byok_usage": 0,
+   "byok_usage_daily": 0,
+   "byok_usage_monthly": 0,
+   "byok_usage_weekly": 0,
+   "creator_user_id": "user_3FYZlMIURxjrlQZUQ2vrxxeZYue",
+   "data_policy": {
+    "free_model_training_disabled": false,
+    "paid_model_training_disabled": false,
+    "zdr_required": {
+     "anthropic": true,
+     "google": true,
+     "openai": true,
+     "other": true,
+     "xai": true
+    }
+   },
+   "effective_budget": null,
+   "expires_at": "2027-03-20T22:45:25.154Z",
+   "free_model_daily_requests": {
+    "limit": 1000,
+    "remaining": 1000,
+    "used": 0
+   },
+   "include_byok_in_limit": false,
+   "is_free_tier": false,
+   "is_management_key": true,
+   "is_provisioning_key": true,
+   "label": "sk-or-v1-f39...962",
+   "limit": null,
+   "limit_remaining": null,
+   "limit_reset": null,
+   "organization_id": null,
+   "rate_limit": {
+    "interval": "10s",
+    "note": "This field is deprecated and safe to ignore.",
+    "requests": -1
+   },
+   "usage": 0,
+   "usage_daily": 0,
+   "usage_monthly": 0,
+   "usage_weekly": 0,
+   "workspace_id": "a9f799c8-5b4f-5118-b3aa-fb9fe0b6d148"
+  }
+ },
+ "status": 200
+}
