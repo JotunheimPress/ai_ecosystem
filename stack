@@ -1744,7 +1744,7 @@ oracle_settings() {   # $1 = local|halo|<provider>; $2 = http://host:port, empty
   # The whole file is rewritten, keeping everything but the two lines this decides (D-9): a
   # provider's model and fallback survive every `stack route local` and back.
   if [[ -f $ORACLE_STATE/oracle.env ]]; then
-    while IFS= read -r line; do
+    while IFS= read -r line || [[ -n $line ]]; do
       [[ $line =~ ^ORACLE_(ROUTE|KOBOLD_URL)= ]] && continue
       [[ $line == \#* ]] && continue                    # the header is written fresh below
       kept+="$line"$'\n'

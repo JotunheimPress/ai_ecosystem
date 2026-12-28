@@ -36,7 +36,7 @@ if [ "${1:-}" = --setup ]; then
             val="${!var:-}"
             [ -n "${val}" ] || continue
             [[ "${val}" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad ${var}: ${val}" >&2; exit 1; }
-            extra+="${var}=${val}\n"
+            extra+="${var}=${val}"$'\n'
         done
         mc="${ORACLE_MAX_CONTEXT:-32768}"; data="${ORACLE_OPENROUTER_DATA:-deny}"
         [[ "${mc}" =~ ^[0-9]+$ ]] || { echo "bad ORACLE_MAX_CONTEXT: ${mc}" >&2; exit 1; }

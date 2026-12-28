@@ -363,6 +363,10 @@ class HostedEngine:
         self.route = name                       # D-38: where is the provider's name
         self.url = url.rstrip("/")
         self.host, self.port = u.hostname, u.port or (443 if u.scheme == "https" else 80)
+        # The base URL may carry a path (openrouter: /api/v1); every request path is relative
+        # to it, so it is prefixed here once (the fake's base has none, as most self-hosted
+        # OpenAI-shaped servers' don't).
+        self.base_path = (u.path or "").rstrip("/")
         self.model = settings.get(f"ORACLE_{name.upper()}_MODEL") or None
         self.fallback = settings.get(f"ORACLE_{name.upper()}_FALLBACK") or None
         self.deny = settings.get(f"ORACLE_{name.upper()}_DATA", "deny") == "deny"
@@ -411,7 +415,7 @@ class HostedEngine:
             headers["Host"] = f"{self.host}:{self.port}"
             if body:
                 headers["Content-Type"] = "application/json"
-            conn.request(method, path, body=body, headers=headers)
+            conn.request(method, self.base_path + path, body=body, headers=headers)
             resp = conn.getresponse()
             raw = resp.read()
             try:
@@ -760,7 +764,7 @@ def make_handler(oracle: Oracle):
                 headers = engine.headers()
                 headers["Host"] = f"{engine.host}:{engine.port}"
                 headers["Content-Type"] = "application/json"
-                conn.request("POST", upstream_path, body=payload, headers=headers)
+                conn.request("POST", engine.base_path + upstream_path, body=payload, headers=headers)
                 if isinstance(genkey, str) and genkey:
                     engine._track(genkey, conn)
                 try:

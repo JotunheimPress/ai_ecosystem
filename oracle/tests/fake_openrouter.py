@@ -26,13 +26,14 @@ def low(headers) -> dict:
 
 
 class FakeOpenrouter:
-    def __init__(self, *, key: str = "sk-or-v1-test", auth_header: str = "Authorization",
+    def __init__(self, *, key: str = "sk-or-v1-test", base_path: str = "", auth_header: str = "Authorization",
                  auth_prefix: str = "Bearer ", model: str = "thedrummer/cydonia-24b-v4.1",
                  other_model: str = "openai/gpt-5.4", context: int = 131072,
                  supported: list | None = None, limit_remaining: int | None = None,
                  models_answer: bool = True, health_path: str | None = None,
                  health_needs_auth: bool = False):
         self.key, self.auth_header, self.auth_prefix = key, auth_header, auth_prefix
+        self.base_path = base_path.rstrip("/")   # a base URL may carry a path, like /api/v1
         self.model, self.other_model, self.context = model, other_model, context
         self.supported = supported              # None: /endpoints answers 404 (list unreadable)
         self.limit_remaining = limit_remaining  # None: no limit set; 0: used up
@@ -83,8 +84,14 @@ class FakeOpenrouter:
                 except ValueError:
                     return raw
 
+            def _path(self):
+                if fake.base_path and self.path.startswith(fake.base_path):
+                    return self.path[len(fake.base_path):] or "/"
+                return self.path
+
             def do_GET(self):
                 fake.requests.append((self.command, self.path, low(self.headers), None))
+                self.path = self._path()
                 if self.path == "/models":
                     ids = [fake.model] if fake.models_answer else []
                     if fake.other_model:
@@ -106,6 +113,7 @@ class FakeOpenrouter:
                 return self._send(404, {"error": {"message": "not found"}})
 
             def do_POST(self):
+                self.path = self._path()
                 body = self._read()
                 fake.requests.append((self.command, self.path, low(self.headers), body))
                 if self.path not in ("/completions", "/chat/completions"):

@@ -33,6 +33,7 @@ class HostedCase(unittest.TestCase):
     """An Oracle whose route is openrouter, in front of a fake OpenRouter."""
 
     fake_kwargs: dict = {}
+    url_suffix = ""                  # a base URL that carries a path, e.g. /api/v1
     fallback = False
     max_context: int | None = None
     with_key = True
@@ -58,7 +59,7 @@ class HostedCase(unittest.TestCase):
         self._real_log = server.log
         server.log = lambda m: self.logs.append(m)
         self.oracle = server.Oracle({"ORACLE_ENV_FILE": self.env_file,
-                                     "ORACLE_OPENROUTER_URL": self.fake.url})
+                                     "ORACLE_OPENROUTER_URL": self.fake.url + self.url_suffix})
         self.srv = server.make_server(self.oracle, host="127.0.0.1", port=0)
         self.port = self.srv.server_address[1]
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -274,7 +275,27 @@ class KoboldShapes(HostedCase):
                                           "raw_completions": True, "tokencount": "estimate"}})
 
     def test_the_environment_override_reaches_the_engine(self):
-        self.assertEqual(self.oracle.engine.url, self.fake.url)
+        self.assertEqual(self.oracle.engine.url, self.fake.url + self.url_suffix)
+
+
+class WithBasePath(HostedCase):
+    """A base URL with a path (openrouter's /api/v1): every request lands under it — the bug
+    the live run caught on 2026-12-28, which a fake at the root never could."""
+
+    url_suffix = "/api/v1"
+    fake_kwargs = {"base_path": "/api/v1", "supported": ["top_k"]}
+
+    def test_every_upstream_request_carries_the_base_path(self):
+        st, d, _ = self.jreq("POST", "/api/v1/generate", {"prompt": "x"})
+        self.assertEqual(st, 200)
+        self.assertEqual(d["results"][0]["text"], TEXT)
+        sent = self.upstream()[-1]
+        self.assertEqual(sent["model"], MODEL)
+        self.assertTrue(self.jreq("GET", "/health")[1]["engine_up"])
+        # the endpoints listing was read under the prefix too (D-35's source)
+        self.assertEqual(self.oracle.engine._endpoints(), (self.fake.context, self.fake.supported))
+
+
 
 
 class WideCeiling(HostedCase):
