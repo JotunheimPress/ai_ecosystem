@@ -103,10 +103,13 @@ VERBS: dict[str, Verb] = {
     # container, is a throwaway directory. Exposing the whole verb would offer two
     # buttons that quietly do nothing useful.
     "install_comfyui": Verb(["install", "comfyui"], True, stream=True, timeout=600),
-    # Where text is served (the backend router). Fixed argvs, no target: the browser picks
-    # one of two verbs, never a host. `halo` reads HALO_HOST from ai-stack/halo.env.
+    # Where text is served (the backend router). Fixed argvs, no target: the browser picks a
+    # verb, never a host and never a provider's name — one fixed verb per provider
+    # (TEXT_SERVICE_PLAN.md S-10), from the list status --json reports. `halo` reads HALO_HOST
+    # from ai-stack/halo.env; a provider route asks Oracle first with a paid-for test request.
     "route_text_local": Verb(["route", "local"], True, stream=True),
     "route_text_halo":  Verb(["route", "halo"], True, stream=True),
+    "route_text_openrouter": Verb(["route", "openrouter"], True, stream=True, timeout=120),
     # Free the text model's GPU memory for other work, and load it again (`stack gpu-release` /
     # `gpu-restore`: KoboldCPP's admin mode, on this machine's copy). Fixed argvs, no target.
     "gpu_release_text": Verb(["gpu-release", "koboldcpp"], True, stream=True),
@@ -546,7 +549,7 @@ def status() -> dict:
     if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("apps"), list):
         return _from_json(data, res["duration_ms"])
     res = run("status")
-    return {**parse_status(res["output"]), "route": None, "warnings": [], "release": None,
+    return {**parse_status(res["output"]), "route": None, "providers": [], "warnings": [], "release": None,
             "raw": res["output"],
             "duration_ms": res["duration_ms"], "source": "text"}
 
@@ -575,6 +578,9 @@ def _from_json(data: dict, duration_ms: int) -> dict:
         })
     sw = data.get("boot", data.get("switch"))       # "switch": the field's name before boot
     route = data.get("route") if isinstance(data.get("route"), dict) else None
+    # The hosted providers the router card can offer (S-10): name, label, has_key, model.
+    providers = [p for p in data.get("providers") or []
+                 if isinstance(p, dict) and isinstance(p.get("name"), str)]
     rel = data.get("release") if isinstance(data.get("release"), dict) else {}
     release = None
     if isinstance(rel.get("version"), str) and rel["version"]:
@@ -582,7 +588,7 @@ def _from_json(data: dict, duration_ms: int) -> dict:
                    "commit": rel["commit"] if isinstance(rel.get("commit"), str) else None,
                    "modified": bool(rel.get("modified"))}
     return {"boot": sw.upper() if sw in ("on", "off") else None, "apps": apps,
-            "parsed": bool(apps), "route": route, "release": release,
+            "parsed": bool(apps), "route": route, "providers": providers, "release": release,
             "warnings": [w for w in data.get("warnings") or [] if isinstance(w, str)],
             "raw": "", "duration_ms": duration_ms, "source": "json"}
 

@@ -1322,10 +1322,17 @@ status_json() {
       [[ $g == frontend && -n "$HOST_USER_ROOT" && -d "$HOST_USER_ROOT/$a" ]] && files="$HOST_USER_ROOT/$a"
       echo "A$US$a$US$g$US${LABEL[$a]:-$a}$US${CAP[$a]:-}$US${PORT[$a]}$US${UP[$a]}$US${CNAME[$a]}$US$loc$US$probed$US${FICON[$a]:-}$US${FHTTPS[$a]:-}$US${FHTTPS_SETUP[$a]:-}$US$files$US${DESC[$a]}"
     done
+    # The hosted providers, for the dashboard's router card: which have a key (D-38, S-10).
+    secrets="$(podman secret ls --format '{{.Name}}' 2>/dev/null || true)"
+    for p in "${PROVIDERS[@]}"; do
+      grep -qFx "oracle-$p-key" <<<"$secrets" && hk=1 || hk=0
+      echo "P$US$p$US${PROVIDER_LABEL[$p]:-$p}$US$hk$US$(oracle_env "ORACLE_${p^^}_MODEL")"
+    done
     for w in "${FRONTEND_WARN[@]}"; do echo "W$US$w"; done
   } | python3 -c '
 import json, sys
-out = {"version": 1, "release": None, "boot": None, "switch": None, "route": {}, "apps": [], "warnings": []}
+out = {"version": 1, "release": None, "boot": None, "switch": None, "route": {}, "apps": [],
+       "providers": [], "warnings": []}
 for line in sys.stdin:
     f = line.rstrip("\n").split("\x1f")
     if f[0] == "S":
@@ -1346,6 +1353,9 @@ for line in sys.stdin:
             app.update(icon=icon, https_port=int(https) if https else None, https_setup=setup,
                        files=files or None)
         out["apps"].append(app)
+    elif f[0] == "P":
+        out["providers"].append({"name": f[1], "label": f[2], "has_key": f[3] == "1",
+                                 "model": f[4] or None})
     elif f[0] == "W":
         out["warnings"].append(f[1])
 print(json.dumps(out))

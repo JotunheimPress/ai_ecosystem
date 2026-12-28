@@ -76,6 +76,9 @@ _CONFIRM = {
     ("route_text_halo", ""): "Send text to the Halo box (HALO_HOST in ai-stack/halo.env)? "
                              "Replies already streaming finish here. The local model stays loaded.",
     ("route_text_local", ""): "Serve text from this machine's copy again?",
+    # One entry per hosted provider (S-10): the label is the provider's own.
+    ("route_text_openrouter", ""): "Send all text to OpenRouter? Prompts and replies leave this "
+                                   "machine, and OpenRouter bills each request to your key.",
     ("down", "oracle"): "Stop Oracle? While text goes through it, every frontend loses text until it "
                         "starts again (stack route then sends text straight to the model). "
                         "The model stays loaded.",
@@ -249,20 +252,38 @@ class InfrastructureView(_Cards):
     def _route(self) -> dict:
         return self.ov.get("route") or {}
 
+    def _providers(self) -> list:
+        return [p for p in self.ov.get("providers") or [] if p.get("has_key")]
+
     def _router(self, a: dict) -> str:
         r = self._route()
         dis = self._dis()
         where, target = r.get("where") or "local", r.get("text") or ""
+        # One fixed verb per provider (S-10); the card offers only providers with a key.
+        providers = self._providers()
+        switch = ""
+        if where != "local":
+            switch += (f'<button class="su-btn" data-act="route_text_local"{dis} '
+                       'title="stack route local">'
+                       '<i class="mdi mdi-swap-horizontal"></i>Serve text locally</button>')
+        if where != "halo":
+            switch += (f'<button class="su-btn" data-act="route_text_halo"{dis} '
+                       'title="stack route halo">'
+                       '<i class="mdi mdi-swap-horizontal"></i>Route text to Halo</button>')
+        for p in providers:
+            if p["name"] == where:
+                continue
+            switch += (f'<button class="su-btn" data-act="route_text_{esc(p["name"])}"{dis} '
+                       f'title="stack route {esc(p["name"])}">'
+                       f'<i class="mdi mdi-swap-horizontal"></i>Route text to {esc(p.get("label") or p["name"])}</button>')
         if where == "local":
             served = "this machine's copy"
-            switch = (f'<button class="su-btn" data-act="route_text_halo"{dis} '
-                      'title="stack route halo">'
-                      '<i class="mdi mdi-swap-horizontal"></i>Route text to Halo</button>')
-        else:
+        elif where == "halo":
             served = f'the Halo box ({esc(target.rsplit(":", 1)[0])})'
-            switch = (f'<button class="su-btn" data-act="route_text_local"{dis} '
-                      'title="stack route local">'
-                      '<i class="mdi mdi-swap-horizontal"></i>Serve text locally</button>')
+        else:
+            p = next((q for q in providers if q["name"] == where), None)
+            served = (f'{esc(p.get("label") or where)} ({esc(p.get("model") or "no model set")})'
+                      if p else esc(where))
         via = " through Oracle" if str(r.get("via") or "").startswith("oracle-local") else ""
         rows = [self._kv("Text", f'served by {served}{via} <span class="su-dim">· {esc(target)}</span>')]
         rows.append(self._kv("Image and sound", 'this machine\'s copy <span class="su-dim">· comfyui-local:8188</span>'))
@@ -286,7 +307,12 @@ class InfrastructureView(_Cards):
         sub = (f'{esc(heading)}{" · " + esc(addr) if addr else ""}'
                f' <span class="su-dim">· {esc(a.get("desc"))}</span>')
         local = a.get("local") or {}
-        remote = cap == "text" and self._route().get("where") == "halo"
+        remote = cap == "text" and self._route().get("where") != "local"
+        if cap == "text-service":
+            # A hosted route reads as its label and model id (S-10): "OpenRouter: <model id>".
+            o = b.get("oracle") or {}
+            if o.get("engine") and o.get("engine") != "koboldcpp" and o.get("model"):
+                sub += f' <span class="su-dim">· {esc(self._ENGINES.get(o["engine"], o["engine"]))}: {esc(o["model"])}</span>'
         if cap == "text":
             body = self._kobold_body(a, b.get("kobold") or {}, local, remote)
         elif cap == "text-service":
@@ -326,7 +352,7 @@ class InfrastructureView(_Cards):
             # routed to Halo). Its memory goes back to the card until Restore.
             state = (local or {}).get("state")
             loaded_here = state == "up" or (state is None and a.get("up")
-                                            and self._route().get("where") != "halo")
+                                            and self._route().get("where") != "local")
             release = ('<button class="su-btn su-ghost" data-act="gpu_release_text"'
                        f'{self._dis()} title="Unload the model and give its GPU memory back for '
                        'image work or games (stack gpu-release); Restore loads it again">'
