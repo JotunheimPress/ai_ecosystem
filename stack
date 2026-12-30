@@ -2426,7 +2426,7 @@ cmd_doctor() {
     gpu_args
     # --entrypoint: the comfyui image runs ComfyUI as its entrypoint, which would
     # eat the probe as its own arguments and error out (found on the Halo).
-    if out="$(podman run --rm --entrypoint python3 "${GPU_ARGS[@]}" "$IMG_COMFY"         python -c 'import torch; print(int(torch.cuda.is_available()))' 2>/dev/null)"        && [[ "$out" == 1 ]]; then
+    if out="$(podman run --rm --entrypoint python3 "${GPU_ARGS[@]}" "$IMG_COMFY" -c 'import torch; print(int(torch.cuda.is_available()))' 2>/dev/null)"        && [[ "$out" == 1 ]]; then
       ok "ROCm sees the GPU inside $IMG_COMFY"
     else
       warn "$IMG_COMFY cannot see the GPU from inside the container — check the group memberships and /dev/kfd permissions above"
