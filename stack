@@ -138,11 +138,15 @@ reg() { local k=$1; PORT[$k]=$2; HEALTH[$k]=$3; DESC[$k]=$4; KIND[$k]=$5; CNAME[
 # The router owns the names `koboldcpp`, `comfyui` and `fortuna` on ai-net and their host
 # ports; this machine's copies run as `*-local` behind it, with no host ports (router/,
 # HALO_PLAN.md). Health URLs go through the router: they report what frontends get.
-reg router    5001 "http://localhost:5001/__router/health" "Routes every capability to where it runs" container backend-router
+# Host-side probes must aim at the pinned BIND address when there is one (INST-002
+# R-8): with BIND=192.168.50.20 nothing listens on loopback, and a localhost probe
+# reads every service as down. Empty BIND keeps 127.0.0.1, byte for byte as before.
+HHOST="${HOST_BIND:-127.0.0.1}"
+reg router    5001 "http://$HHOST:5001/__router/health" "Routes every capability to where it runs" container backend-router
 # Oracle publishes no host port; its health is read through the router, like the others'.
-reg oracle    5001 "http://localhost:5001/__router/oracle/health" "The stack's own text API, in front of the engine" container oracle-local
-reg koboldcpp 5001 "http://localhost:5001/api/v1/model"  "LLM text generation (KoboldCPP)"          container koboldcpp-local
-reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats" "Image, video and audio generation (ComfyUI)" container comfyui-local
+reg oracle    5001 "http://$HHOST:5001/__router/oracle/health" "The stack's own text API, in front of the engine" container oracle-local
+reg koboldcpp 5001 "http://$HHOST:5001/api/v1/model"  "LLM text generation (KoboldCPP)"          container koboldcpp-local
+reg comfyui   "$HOST_COMFY_PORT" "http://$HHOST:$HOST_COMFY_PORT/system_stats" "Image, video and audio generation (ComfyUI)" container comfyui-local
 # Typed decisions (/v1/systemone): JevK5 on llama.cpp. Up = model loaded (fortuna/CLAUDE.md).
 # The router publishes it on loopback only; frontends use http://fortuna:8009 on ai-net.
 reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/no, choice, score (JevK5)" container fortuna-local
@@ -151,7 +155,7 @@ reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/n
 reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "$PG_CONTAINER"
 # Containerized like everything else, but with the host podman socket and session bus
 # mounted so it can drive them. Loopback-only by design (see stack-ui/CLAUDE.md).
-reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for the stack itself"    container stackui
+reg stackui   7863 "http://$HHOST:7863/api/health"    "Control dashboard for the stack itself"    container stackui
 
 # Facing names. The key on the left is what you type (`stack koboldcpp`) and what every
 # target check matches — this is only what a UI puts on the card, so a product rename never
@@ -191,10 +195,12 @@ declare -A CAP=(
 declare -A LOCAL_PROBE=(
   # Released (`stack gpu-release`) still answers, with the model "inactive": not up. (1.111.2
   # says plain "inactive" then, without its usual "koboldcpp/" prefix; both are matched.)
-  [koboldcpp]="curl -sf -m 3 http://127.0.0.1:5001/api/v1/model | grep -qvE '\"(koboldcpp/)?inactive\"'"
-  [comfyui]="python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8188/system_stats\", timeout=3)'"
+  [koboldcpp]="curl -sf -m 3 http://$HHOST:5001/api/v1/model | grep -qvE '\"(koboldcpp/)?inactive\"'"
+  # The host port (HOST_COMFY_PORT, BIND-aware) — not a hardcoded 8188, which on the
+  # Halo is Rex's own preinstalled ComfyUI and would answer for the wrong service.
+  [comfyui]="python3 -c 'import urllib.request as u; u.urlopen(\"http://$HHOST:$HOST_COMFY_PORT/system_stats\", timeout=3)'"
   [fortuna]="curl -sf -m 3 -o /dev/null http://127.0.0.1:8009/health"
-  [oracle]="python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:5001/health\", timeout=3)'"
+  [oracle]="python3 -c 'import urllib.request as u; u.urlopen(\"http://$HHOST:5001/health\", timeout=3)'"
 )
 
 # ---- frontends: discovered, not registered ---------------------------------------------
