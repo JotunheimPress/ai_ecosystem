@@ -189,6 +189,31 @@ ComfyUI's main.py already sets `TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1`, so f
 attention was on from the start (attention alone: 5.7 ms vs 93 ms without it). Image speed
 is compute-bound; the flags mostly shorten loads. Still to do: the Performance power profile.
 
+### Measured 2026-12-30 (the Halo appliance, INST-002 acceptance run)
+
+First benchmark on the real appliance. KoboldCPP 1.111.2 (same build as the Rex table),
+Vulkan, q8 cache, 16K context, fresh-prefix prompts (each trial a distinct shuffled
+corpus so the KV prefix cache cannot serve it; script on the box at `~/inst/bench.py`).
+
+| Model | ~2K prompt | ~14K prompt | Generation (256 tok) |
+|---|---|---|---|
+| Qwen3.5-9B Q4_K_M | 616-666 t/s | 753-757 t/s | 29.4-30.1 t/s |
+| Rocinante 12B v1.1 Q4_K_M | 471-492 t/s | 409-418 t/s | 24.4-25.0 t/s |
+
+Comparison against the 2026-11-02 Rex table for Rocinante 12B (same build, same
+settings): generation **+8%** (24.4-25.0 vs 22.6-23.5), 14K prompt **-10%** (409-418 vs
+456-460, at the acceptance gate), 2K prompt **-32%** (471-492 vs 704-739). The 2K gap is
+real, not contention: it reproduced on a quiet box after all background model fetches
+finished (and the earlier Qwen runs matched the pattern). Investigated, not resolved:
+the Rex table's own note says its power profile was Balanced with the Performance
+profile still to do - check this unit's power profile and GPU clocks, then re-run the
+2K point before treating the delta as silicon variance. Generation - the number that
+gates chat and world-building feel - is better than Rex on this unit.
+
+The MoE sanity point (R-10) is deferred with the big-model decision
+(world-builder#53): the 106B Iceblink lived on Rex and was not staged; downloading a
+66 GB MoE is part of choosing the battlemap/production model, not of INST-002.
+
 ### Phase C: move the frontends and data
 
 1. Stop the workstation stack. Copy `companion/data`, `ai_story_maker/data`, Iguana and Nocturne
