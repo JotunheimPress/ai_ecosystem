@@ -137,7 +137,7 @@ class VramView:
             f'<div><b>{esc(r.get("note"))}</b><br>'
             f'<span class="su-dim">about {fmt_bytes(r.get("estimated_vram"))} of '
             f'{fmt_bytes(r.get("vram_total"))}{alongside}; '
-            f'{fmt_bytes(r.get("headroom"))} held back for the desktop. An estimate — real use '
+            f'{fmt_bytes(r.get("headroom"))} held back for the desktop and the OS. An estimate — real use '
             'depends on the quant, context and batch size.</span></div>')
         if n > 0:
             btn.hidden = False

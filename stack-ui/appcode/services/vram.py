@@ -37,6 +37,24 @@ KV_PER_LAYER = 40 * 1024 * 1024
 # true and practically an OOM. Held back from every budget.
 DESKTOP_HEADROOM = 768 * 1024 * 1024
 
+# The Halo box's pool is unified: GTT pages come out of the same physical RAM everything
+# else on the machine uses, so the fixed desktop allowance is not the whole story — the
+# OS needs room too (HALO_PLAN.md: the budget is the TTM pool minus OS headroom). The
+# 2026-11-02 benchmark put the 106B MoE plus ComfyUI at 64 of 94 GiB with the box healthy;
+# 4 GiB is a conservative hold-back for OS + desktop on that machine.
+UNIFIED_OS_HEADROOM = 4 * 1024 * 1024 * 1024
+
+
+def headroom_bytes() -> int:
+    """Memory held back from every plan.
+
+    A dedicated card only shares with the desktop compositor; on the unified-memory
+    box (STACK_GPU=amd, passed in by run-podman.sh) the OS lives in the same physical
+    RAM the pool borrows, so hold back more."""
+    if os.environ.get("STACK_GPU") == "amd":
+        return UNIFIED_OS_HEADROOM
+    return DESKTOP_HEADROOM
+
 _GGUF_CACHE: dict[str, dict] = {}
 
 
@@ -302,14 +320,15 @@ def plan(model_path: Path, model_size: int, checkpoint_size: int, vram_total: in
                        if not n_layers else "VRAM total unknown — start ComfyUI")
         return out
 
-    budget = vram_total - checkpoint_size - fortuna_size - DESKTOP_HEADROOM
+    held_back = headroom_bytes()
+    budget = vram_total - checkpoint_size - fortuna_size - held_back
     per_layer = model_size / n_layers + KV_PER_LAYER
     fit = int(budget // per_layer) if per_layer > 0 else 0
     suggested = max(0, min(n_layers, fit))
 
     out.update({
         "budget": budget,
-        "headroom": DESKTOP_HEADROOM,
+        "headroom": held_back,
         "per_layer": int(per_layer),
         "suggested_layers": suggested,
         "full_offload_needs": int(per_layer * n_layers),
