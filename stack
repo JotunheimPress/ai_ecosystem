@@ -2002,12 +2002,26 @@ check_gpu_amd() {
   else
     warn "kernel $k is older than 6.18.4 — reported unstable for gfx1151 under ROCm"; bad=1
   fi
-  # ttm.pages_limit is in 4 KiB pages; unset means the kernel default (about half of RAM).
+  # ttm.pages_limit is in 4 KiB pages. A non-zero read proves nothing: the kernel
+  # default (about half of RAM) reads as a number too, and the raised value is the
+  # whole point — the big MoE plus ComfyUI need ~90 GiB together (HALO_PLAN.md).
+  # Floor: TTM_FLOOR_GIB, 96 by default (the 128 GB appliance).
   limit="$(cat /sys/module/ttm/parameters/pages_limit 2>/dev/null || true)"
+  pool="$(cat /sys/module/ttm/parameters/page_pool_size 2>/dev/null || true)"
   if [ -n "$limit" ] && [ "$limit" != 0 ]; then
-    ok "GPU may use up to $(( limit * 4 / 1024 / 1024 )) GiB (ttm.pages_limit)"
+    gib=$(( limit * 4 / 1024 / 1024 ))
+    if (( gib >= ${TTM_FLOOR_GIB:-96} )); then
+      ok "GPU may use up to $gib GiB (ttm.pages_limit)"
+      if [ -n "$pool" ] && [ "$pool" != 0 ] && [ "$pool" -ge "$limit" ]; then
+        ok "ttm.page_pool_size covers the limit ($pool pages)"
+      else
+        warn "ttm.page_pool_size ($pool) does not cover ttm.pages_limit ($limit) — set both kernel parameters (HALO_PLAN.md)"; bad=1
+      fi
+    else
+      warn "ttm.pages_limit allows only $gib GiB (the kernel default?) — the big models need ${TTM_FLOOR_GIB:-96}+ GiB: add ttm.pages_limit=27648000 ttm.page_pool_size=27648000 to the kernel command line (HALO_PLAN.md)"; bad=1
+    fi
   else
-    warn "ttm.pages_limit not set — ROCm sees about half the memory (HALO_PLAN.md: kernel parameters)"
+    warn "ttm.pages_limit unreadable — ROCm sees about half the memory; add ttm.pages_limit=27648000 ttm.page_pool_size=27648000 to the kernel command line (HALO_PLAN.md)"; bad=1
   fi
   return $bad
 }
@@ -2399,6 +2413,31 @@ cmd_install() {
 cmd_doctor() {
   echo "${C_B}$(stack_release)${C_OFF}"
   echo "${C_B}Prerequisites${C_OFF}"; check_prereqs
+  # Deep checks the host-side ones above cannot do (R-3's last item, R-8's doctor
+  # item): whether ROCm actually sees the GPU from inside its image, whether a
+  # firewall is active, and whether the pinned BIND address exists on this machine.
+  if [[ "$HOST_GPU" == amd ]] && podman image exists "$IMG_COMFY"; then
+    gpu_args
+    if out="$(podman run --rm "${GPU_ARGS[@]}" "$IMG_COMFY"         python -c 'import torch; print(int(torch.cuda.is_available()))' 2>/dev/null)"        && [[ "$out" == 1 ]]; then
+      ok "ROCm sees the GPU inside $IMG_COMFY"
+    else
+      warn "$IMG_COMFY cannot see the GPU from inside the container — check the group memberships and /dev/kfd permissions above"
+    fi
+  fi
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    warn "ufw is active — make sure it allows the stack's ports (${HOST_BIND:-all interfaces})"
+  elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    warn "firewalld is active — make sure it allows the stack's ports (${HOST_BIND:-all interfaces})"
+  else
+    ok "no active firewall (BIND is the access control: ${HOST_BIND:-all interfaces})"
+  fi
+  if [ -n "$HOST_BIND" ] && [[ "$HOST_BIND" != 127.0.0.1 ]]; then
+    if ip -o addr show 2>/dev/null | grep -qw "$HOST_BIND"; then
+      ok "BIND address $HOST_BIND is on an interface of this machine"
+    else
+      warn "BIND address $HOST_BIND is not assigned to any interface — services would bind nothing"
+    fi
+  fi
   echo "${C_B}Installed${C_OFF}"
   podman image exists "$IMG_KOBOLD" && ok "$IMG_KOBOLD" || warn "$IMG_KOBOLD missing — stack install koboldcpp"
   podman image exists "$IMG_COMFY"  && ok "$IMG_COMFY"  || warn "$IMG_COMFY missing — stack install comfyui"
