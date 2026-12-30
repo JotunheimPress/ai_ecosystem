@@ -25,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 # Host port from ai-stack/host.env (COMFYUI_PORT), handed in by run-podman.sh.
-COMFY = f"http://localhost:{os.environ.get('COMFYUI_PORT') or '8188'}"
+COMFY = f"http://{os.environ.get('STACK_BIND') or 'localhost'}:{os.environ.get('COMFYUI_PORT') or '8188'}"
 UA = "stack-ui/0.5"
 
 # Rough KV-cache + activation overhead at the context sizes this box runs (8k). Scales
