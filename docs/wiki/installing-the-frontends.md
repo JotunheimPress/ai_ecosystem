@@ -102,11 +102,32 @@ $ stack frontend add narrative_engine
 $ stack narrative_engine
 ```
 
-*(output to be captured on the Halo's first run — the shape: clone, release tag, build
-steps, then `installed narrative_engine: start it with stack narrative_engine`)*
+The build output is long; the tail is what a completed install looks like:
+
+```console
+[5/5] STEP 30/30: CMD ["python3", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
+[5/5] COMMIT localhost/narrative_engine:latest
+--> abe9a361166f
+Successfully tagged localhost/narrative_engine:latest
+abe9a361166f5ccbd59314d5fd9d3ad8ee8a281c747e97709fbf01a5c1e53b56
+==> Built localhost/narrative_engine:latest
+installed narrative_engine: start it with stack narrative_engine
+
+[exit 0]
+```
 
 Verify: the dashboard's Frontends screen shows the card, up on :7866; the app answers there,
 empty — no campaigns yet, which is right on a fresh store.
+
+The Halo's Frontends screen before any install — Available lists all six official
+frontends, waiting for a click:
+
+![The Halo dashboard's Frontends screen: Installed apps empty, all six official frontends under Available](images/halo-frontends.png)
+
+The same screen on the workstation, after a while of use — five frontends installed
+and up:
+
+![The workstation dashboard's Frontends screen: five installed apps, all up](images/overseer-frontends.png)
 
 ## 4. npc_maker
 
