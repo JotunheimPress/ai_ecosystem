@@ -19,6 +19,7 @@ the code.
 | [The dashboard](dashboard.md) | Pantheon AI Ecosystem: workspaces, screens, actions, themes, LAN access |
 | [Models](models.md) | Text (KoboldCPP), image and sound (ComfyUI), decisions (Fortuna); downloads, verification, the VRAM planner |
 | [Frontends](frontends.md) | The apps that use the backends: installing, starting, ports, HTTPS |
+| [Installing the frontends](installing-the-frontends.md) | A watched walkthrough: all six official frontends on a fresh machine, command and real output |
 | [Text on another machine](text-routing.md) | Routing text to the Halo box with `stack route` |
 | [Troubleshooting](troubleshooting.md) | `stack doctor`, logs, and the problems seen so far |
 
