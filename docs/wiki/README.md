@@ -15,6 +15,7 @@ the code.
 | Page | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | Requirements, install, the first start, where models go |
+| [Fresh install — the bootstrap script](fresh-install.md) | A bare box to seven green services, one pinned bootstrap run |
 | [Running the stack](running-the-stack.md) | Start and stop, start at boot, status, gaming, logs |
 | [The dashboard](dashboard.md) | Pantheon AI Ecosystem: workspaces, screens, actions, themes, LAN access |
 | [Models](models.md) | Text (KoboldCPP), image and sound (ComfyUI), decisions (Fortuna); downloads, verification, the VRAM planner |
