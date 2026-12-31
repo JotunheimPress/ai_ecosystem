@@ -195,7 +195,7 @@ def running_model() -> str | None:
         name = (_local_kobold_get("/api/v1/model") or {}).get("result") or ""
     else:
         try:
-            with urllib.request.urlopen("http://localhost:5001/api/v1/model", timeout=2) as r:
+            with urllib.request.urlopen(f"http://{ROUTER_HOST}:5001/api/v1/model", timeout=2) as r:
                 name = json.load(r).get("result") or ""
         except (urllib.error.URLError, OSError, ValueError, TimeoutError):
             return None
@@ -210,6 +210,10 @@ RELEASED = "inactive"
 # Context windows start.sh accepts (KOBOLDCPP_CONTEXT); keep the two lists identical.
 # 4K steps to 8K, then half-steps between powers of two: each size is 1.33–1.5x the last.
 # 48K and up are for the AMD box's unified memory; the dropdown shows each one's cost.
+# The pinned BIND address (INST-002 R-8): with services bound to an interface IP,
+# loopback probes read the router as down. Empty = localhost, as before.
+ROUTER_HOST = os.environ.get("STACK_BIND") or "localhost"
+
 CONTEXT_SIZES = (4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072)
 DEFAULT_CONTEXT = 8192          # KoboldCPP's own, used when model.env sets none
 
@@ -222,7 +226,7 @@ def running_context() -> int | None:
         return int(data.get("value") or 0) or None
     try:
         with urllib.request.urlopen(
-                "http://localhost:5001/api/extra/true_max_context_length", timeout=2) as r:
+                f"http://{ROUTER_HOST}:5001/api/extra/true_max_context_length", timeout=2) as r:
             return int(json.load(r).get("value") or 0) or None
     except (urllib.error.URLError, OSError, ValueError, TimeoutError):
         return None
