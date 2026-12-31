@@ -34,11 +34,42 @@ PROVIDERS = [
 
 
 def test_local_card_offers_keyed_providers_only():
-    html = _card({"route": {"where": "local", "text": "koboldcpp-local:5001"},
-                  "providers": PROVIDERS})._router(ROUTER)
+    ov = {"route": {"where": "local", "text": "koboldcpp-local:5001"},
+          "providers": PROVIDERS}
+    html = _card(ov)._router(ROUTER)
     assert 'data-act="route_text_openrouter"' in html
     assert 'Route text to OpenRouter' in html
     assert 'data-act="route_text_nanogpt"' not in html      # no key, not offered
+    assert 'data-act="route_text_halo"' in html             # halo.env names another box
+
+
+def test_halo_button_hidden_when_this_machine_is_the_box():
+    # The appliance itself must not offer routing to itself: the Halo hop from the
+    # Halo would point the router's text upstream at the very same router.
+    route = {"where": "local", "text": "koboldcpp-local:5001", "halo": "self"}
+    html = _card({"route": route, "providers": PROVIDERS})._router(ROUTER)
+    assert 'data-act="route_text_halo"' not in html
+    assert 'data-act="route_text_local"' not in html        # local is the current target
+
+
+def test_halo_button_hidden_when_no_halo_env_exists():
+    # No halo.env, nowhere to route: no button, rather than one that errors on click.
+    route = {"where": "local", "text": "koboldcpp-local:5001", "halo": "none"}
+    html = _card({"route": route, "providers": PROVIDERS})._router(ROUTER)
+    assert 'data-act="route_text_halo"' not in html
+
+
+def test_halo_button_offered_when_halo_env_names_another_machine():
+    route = {"where": "local", "text": "koboldcpp-local:5001", "halo": "ready"}
+    html = _card({"route": route, "providers": PROVIDERS})._router(ROUTER)
+    assert 'data-act="route_text_halo"' in html
+
+
+def test_halo_button_assumed_ready_when_an_older_stack_omits_the_field():
+    # Version skew, mid-upgrade: an older stack's route block carries no halo state;
+    # the card keeps the old behaviour (button shown) rather than dropping the offer.
+    route = {"where": "local", "text": "koboldcpp-local:5001"}
+    html = _card({"route": route, "providers": PROVIDERS})._router(ROUTER)
     assert 'data-act="route_text_halo"' in html
 
 

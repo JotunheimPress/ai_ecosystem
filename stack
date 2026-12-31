@@ -1291,7 +1291,11 @@ cmd_status() {
 #     "release": { "version": "1.0.0", "commit": "eb1e253"|null, "modified": bool },
 #     "switch": same as "boot" — its old name, kept for older readers
 #     "route": { "text": "koboldcpp-local:5001", "where": "local"|"halo",
-#                "router_config": "current"|"stale"|null },   null = router not running
+#                "router_config": "current"|"stale"|null,   null = router not running
+#                "halo": "ready"|"self"|"none" },   the Halo hop's offer state:
+#                "ready" = halo.env names another machine; "self" = this machine
+#                is the Halo box (the card must not offer routing to itself);
+#                "none" = no halo.env. Older stacks send no field (read as ready).
 #     "apps": [ { "name", "group": backend|frontend|control, "label", "capability"|null,
 #                 "port", "up", "container", "description",
 #                 backends:  "local": { "state": up|loading|released|stopped|absent|down,
@@ -1312,7 +1316,7 @@ status_json() {
     "$SELF/router/start.sh" --check && cfg=current || cfg=stale
   fi
   {
-    echo "S$US$sw$US$(text_target)$US$(route_where)$US$cfg$US$(via_oracle && route_now)"
+    echo "S$US$sw$US$(text_target)$US$(route_where)$US$cfg$US$(via_oracle && route_now)$US$(halo_state)"
     echo "R$US$STACK_VERSION$US$(stack_commit)$US$(stack_modified && echo 1)"
     echo "U$US$HOST_USER_ROOT$US$([ -n "$HOST_USER_ROOT" ] && [ -d "$HOST_USER_ROOT" ] && echo 1)$US$HOST_USER_ROOT_ERR"
     for a in "${all[@]}"; do
@@ -1344,7 +1348,12 @@ for line in sys.stdin:
     if f[0] == "S":
         out["boot"] = out["switch"] = f[1] or None
         out["route"] = {"text": f[2], "where": f[3], "router_config": f[4] or None,
-                        "via": (f[5] if len(f) > 5 else "") or None}
+                        "via": (f[5] if len(f) > 5 else "") or None,
+                        # "ready" (another machine) | "self" (this machine is the box)
+                        # | "none" (no halo.env): the router card offers the Halo hop
+                        # only on "ready". "ready" also covers an older stack, whose
+                        # line carries no such field.
+                        "halo": (f[6] if len(f) > 6 and f[6] else "") or "ready"}
     elif f[0] == "R":
         out["release"] = {"version": f[1], "commit": f[2] or None, "modified": f[3] == "1"}
     elif f[0] == "U":
@@ -1593,6 +1602,28 @@ halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never 
   local v; v=$(grep -oP '^HALO_HOST=\K.*' "$SELF/halo.env" 2>/dev/null | tr -d "\"'" | head -1)
   [[ "$v" =~ ^[A-Za-z0-9.-]+$ ]] && echo "$v"
 }
+# Is the Halo box this machine itself? The appliance pins its own island address in
+# its own halo.env, and `route halo` from the Halo would point the router's text hop
+# at itself — a loop. Compare by name, and where the name resolves, by every address
+# this machine answers on.
+halo_is_self() {
+  local h; h=$(halo_host) || return 1
+  local hostn; hostn=$(hostname 2>/dev/null) || return 1
+  [[ "$h" == "$hostn" || "$h" == "${hostn%%.*}" ]] && return 0
+  local ip
+  for ip in $(getent hosts "$h" 2>/dev/null | awk '{print $1}'); do
+    hostname -I 2>/dev/null | tr ' ' '\n' | grep -qFx "$ip" && return 0
+  done
+  return 1
+}
+
+# What the router card may offer for the Halo hop: "ready" (another machine, halo.env
+# names it), "self" (this machine is the box), "" (no halo.env — nowhere to route).
+halo_state() {
+  local h; h=$(halo_host) || { echo none; return 0; }
+  if halo_is_self; then echo self; else echo ready; fi
+}
+
 # Write the router's hop and reload it; returns once the new route is live (or the router is
 # down, where the file is what its next start reads).
 route_reload_hop() {   # $1 = the hop (koboldcpp-local:5001 | <host>:5001 | oracle-local:5001)
@@ -1622,7 +1653,11 @@ cmd_route() {
               echo "text → $(text_target)$(via_oracle && echo " (through Oracle)")"
             fi; return 0 ;;
     local) k="koboldcpp-local:5001" ;;
-    halo)  local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
+    halo)  if halo_is_self; then
+             echo "  this machine is the Halo box — text already serves from here (stack route local)"
+             return 1
+           fi
+           local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
            k="$h:5001" ;;
     *)     if is_provider "$t"; then cmd_route_provider "$t"; return $?; fi
            echo "usage: stack route [local|halo|$(provider_list)]"; return 1 ;;

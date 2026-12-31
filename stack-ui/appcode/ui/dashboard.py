@@ -266,7 +266,7 @@ class InfrastructureView(_Cards):
             switch += (f'<button class="su-btn" data-act="route_text_local"{dis} '
                        'title="stack route local">'
                        '<i class="mdi mdi-swap-horizontal"></i>Serve text locally</button>')
-        if where != "halo":
+        if where != "halo" and (r.get("halo") or "ready") == "ready":
             switch += (f'<button class="su-btn" data-act="route_text_halo"{dis} '
                        'title="stack route halo">'
                        '<i class="mdi mdi-swap-horizontal"></i>Route text to Halo</button>')
