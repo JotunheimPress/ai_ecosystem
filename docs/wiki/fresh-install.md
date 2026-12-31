@@ -22,31 +22,119 @@ install underneath you.
 
 ## The run
 
-```console
-$ ./install.sh --check-only      # read-only preflight: installs nothing
+The Halo brought itself up from a **pinned profile** — a small wrapper around the
+installer that says exactly what to build, from what, for which network. Keep yours; it
+*is* the machine's record:
+
+```bash
+# ~/inst/run-install.sh — pinned profile (host.env pins), external manifest,
+# ai-stack pinned to the commit the manifest names.
+exec python3 installer.pyz --yes \
+  --manifest "$HOME/inst/manifest-halo.json" \
+  --pin-gpu amd \
+  --pin-llm-backend vulkan \
+  --pin-bind 192.168.50.20 \
+  --pin-comfyui-port 8189 \
+  --user-root '~/jotunheimPress/data'
 ```
 
-*(output to be captured on the first fresh run — the preflight prints what it sees:
-GPU class, disk, ports, python)*
+The manifest names the checkout pin and every model, with URL, size and sha256:
+
+```json
+{
+  "version": 1, "install_root": "~/jotunheimPress",
+  "gpu": "amd", "min_python": [3, 11],
+  "repos":  [{ "name": "ai-stack", "pin": "4466c44", … }],
+  "models": [{ "name": "Qwen3.5-9B-Instruct-Q4_K_M.gguf", "url": …,
+               "size_bytes": 5627044224, "sha256": "2ca636d9…" }],
+  "services": { "up": ["koboldcpp", "comfyui"],
+                "koboldcpp_health_url": "http://192.168.50.20:5001/api/v1/model",
+                "health_timeout_s": 600 }
+}
+```
+
+And the plain path, without a profile:
 
 ```console
+$ ./install.sh --check-only      # read-only preflight: installs nothing
 $ ./install.sh --yes             # full install into ~/jotunheimPress
 ```
 
-Then four phases, each idempotent — safe to re-run after a failure or interruption:
+## What the four phases print
 
-1. **checkout** — clone ai-stack at the commit the manifest pins.
-2. **stack install** — delegate to ai-stack's own installer: backend images built, the
-   `ai-net` network created, the systemd user unit installed, `stack` on your PATH.
-3. **models** — the default text model downloaded and sha256-verified (resume-capable:
-   a dropped connection continues, it doesn't restart).
-4. **up + health** — `stack up`, then poll until KoboldCPP answers on :5001.
+**Preflight** — the box must say what it is before anything is built:
 
-The configure step also writes the pins a fresh machine can't guess: `host.env`
-(GPU, LLM_BACKEND, BIND — pinned, never auto-detected on an appliance), and seeds
-`fortuna.env` with `NGL=0` (Fortuna runs on the CPU unless you choose otherwise) and
-`model.env` with the manifest's default model — so the cards in the dashboard read
-full facts from first boot.
+```console
+[install] install root: /home/manticore/jotunheimPress
+[install] preflight (platform adapter: linux)
+[ok]      podman version 5.4.2
+[ok]      /dev/kfd and render nodes present (AMD host)
+[ok]      1734.8 GiB free under /home/manticore/jotunheimPress
+[ok]      preflight passed
+```
+
+**Checkout and configure** — pinned, then pinned again:
+
+```console
+    Cloning into '/home/manticore/jotunheimPress/ai-stack'...
+    HEAD is now at 4466c44 stack-ui: planner hold-back is per host profile
+[ok]      ai-stack cloned and pinned at 4466c4485c62
+[install] configure: GPU=amd (new)
+[install] configure: LLM_BACKEND=vulkan (new)
+[install] configure: BIND=192.168.50.20 (new)
+[install] configure: COMFYUI_PORT=8189 (new)
+[install] configure: USER_ROOT=~/jotunheimPress/data (new)
+[install] configure: USER_ROOT=~/jotunheimPress/data
+[ok]      configure: wrote 5 pinned value(s) to …/ai-stack/host.env
+```
+
+**Install** — ai-stack's own checklist runs first, and on an AMD appliance it checks the
+specifics that actually bite (kernel floor, the unified-memory window):
+
+```text
+Prerequisites
+  ✓ podman 5.4.2
+  ✓ host profile: GPU amd, LLM runtime vulkan, ports on 192.168.50.20 only
+  ✓ user data: /home/manticore/jotunheimPress/data (not created yet)
+  ✓ /dev/kfd present (ROCm compute)
+  ✓ render node /dev/dri/renderD128
+  ✓ user in group render
+  ✓ user in group video
+  ✓ kernel 7.3.4+rex-amd64 (>= 6.18.4)
+  ✓ GPU may use up to 105 GiB (ttm.pages_limit)
+  ✓ ttm.page_pool_size covers the limit (27648000 pages)
+```
+
+Then images build, the `ai-net` network is created, the systemd user unit goes in, and
+`stack` lands on your PATH.
+
+**Models** — the manifest's weights download (resume-capable: a dropped connection
+continues where it stopped) and are verified against the pinned sha256:
+
+```console
+[ok]      Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf present and verified
+```
+
+## First boot — when it doesn't come up
+
+The last phase starts the stack and waits. The Halo's own first boot failed there, and the
+tail of its log is what a fresh-box failure looks like:
+
+```console
+    ==> starting router …
+    Backend router did not answer on :5001. Logs:
+        2026/12/30 21:59:12 [notice] 1#1: start worker process 49
+        …
+        router did not come up — check: stack logs router
+[error]   ./stack koboldcpp exited 1
+[install] check './stack logs koboldcpp', then re-run
+```
+
+That failure was real, and it was **[gotcha G-14](installer-gotchas.md)**: with BIND
+pinned, nothing listens on loopback, so the router's own start-wait probe read its fresh
+service as down. Fixed, re-run, green. The lesson is the point of this section: **a failed
+first boot is a list of gotchas, not a mystery** — read the log, find the gotcha, re-run
+(the installer is idempotent).
 
 ## First check
 
