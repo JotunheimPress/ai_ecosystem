@@ -105,27 +105,31 @@ $ stack narrative_engine
 The build output is long; the tail is what a completed install looks like:
 
 ```console
-[5/5] STEP 30/30: CMD ["python3", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
+[5/5] STEP 30/30: CMD ["/usr/bin/python3", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
 [5/5] COMMIT localhost/narrative_engine:latest
---> abe9a361166f
+--> abe9a3613611
 Successfully tagged localhost/narrative_engine:latest
 abe9a361166f5ccbd59314d5fd9d3ad8ee8a281c747e97709fbf01a5c1e53b56
 ==> Built localhost/narrative_engine:latest
 installed narrative_engine: start it with stack narrative_engine
-
-[exit 0]
 ```
 
-Verify: the dashboard's Frontends screen shows the card, up on :7866; the app answers there,
-empty — no campaigns yet, which is right on a fresh store.
+Then **Frontends → Start** on the narrative_engine card. The card goes green:
 
-The Halo's Frontends screen before any install — Available lists all six official
-frontends, waiting for a click:
+![The Halo dashboard's Frontends screen with narrative_engine installed and running](images/halo-narrative-running.png)
+
+And the dashboard before anything is installed, for comparison — Installed apps empty,
+all six official frontends under **Available**:
 
 ![The Halo dashboard's Frontends screen: Installed apps empty, all six official frontends under Available](images/halo-frontends.png)
 
-The same screen on the workstation, after a while of use — five frontends installed
-and up:
+Open the dashboard and the Frontends screen — on the Halo, before anything is installed,
+Installed apps is empty and **Available** lists all six official frontends:
+
+![The Halo dashboard's Frontends screen: Installed apps empty, all six official frontends under Available](images/halo-frontends.png)
+
+For comparison, the same screen on the workstation after a while of use — five frontends
+installed and up:
 
 ![The workstation dashboard's Frontends screen: five installed apps, all up](images/overseer-frontends.png)
 
