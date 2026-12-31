@@ -18,8 +18,9 @@ UI = Path(__file__).resolve().parents[1]
 
 def test_healthcheck_probes_the_bound_host():
     text = (UI / "Containerfile").read_text()
-    m = re.search(r"HEALTHCHECK\s+CMD\s+(.*)", text)
-    assert m, "HEALTHCHECK CMD not found in the Containerfile"
+    # CMD sits on its own continuation line after the HEALTHCHECK options.
+    m = re.search(r"^\s*CMD\s+(curl.*)$", text, re.M)
+    assert m, "the HEALTHCHECK's curl CMD line not found in the Containerfile"
     cmd = m.group(1)
     assert "${STACK_UI_HOST:-127.0.0.1}" in cmd, cmd
     assert ":7863/api/health" in cmd, cmd
