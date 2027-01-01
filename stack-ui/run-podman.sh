@@ -189,6 +189,7 @@ podman run -d \
   --security-opt label=disable \
   --userns=keep-id \
   -e "STACK_UI_PORT=${PORT}" \
+  -e "STACK_UI_HOST=${HOST_BIND:-0.0.0.0}" \
   -e "XDG_RUNTIME_DIR=/tmp/xdg" \
   -e "HOME=/tmp/home" \
   -e "AI_ECOSYSTEM=${ECO}" \
@@ -199,6 +200,7 @@ podman run -d \
   "${TOKEN_ARGS[@]}" \
   "${GPU_ARGS[@]}" \
   -e STACK_GPU="$HOST_GPU" \
+  -e "STACK_BIND=${HOST_BIND:-}" \
   -e COMFYUI_PORT="$HOST_COMFY_PORT" \
   -v "$ECO:$ECO" \
   "${ROOT_ARGS[@]}" \

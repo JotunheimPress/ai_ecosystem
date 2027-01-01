@@ -110,7 +110,7 @@ podman run -d --name "${CONTAINER_NAME}" --label "ai-stack.config=${CONFIG_HASH}
     "${RUN_ARGS[@]}" >/dev/null
 
 for _ in $(seq 1 20); do
-    curl -sf -m 2 -o /dev/null "http://localhost:5001/__router/health" && {
+    curl -sf -m 2 -o /dev/null "http://${HOST_BIND:-localhost}:5001/__router/health" && {
         echo "==> Backend router up. Logs: podman logs -f ${CONTAINER_NAME}"; exit 0; }
     sleep 0.5
 done

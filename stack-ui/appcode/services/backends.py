@@ -16,6 +16,7 @@ here, not an error.
 """
 from __future__ import annotations
 
+import os
 import json
 import time
 import urllib.error
@@ -24,7 +25,10 @@ from pathlib import Path
 
 from services import inventory, vram
 
-KOBOLD = "http://localhost:5001"
+# The pinned BIND address, when one is set (INST-002 R-8): with services bound to the
+# island IP, loopback probes read every card fact as down. Empty = 127.0.0.1, as before.
+STACK_BIND = os.environ.get("STACK_BIND") or "localhost"
+KOBOLD = f"http://{STACK_BIND}:5001"
 COMFY = vram.COMFY
 # Fortuna's own /health, not /v1/models: that needs the API key when one is set, and
 # /health already names the model ({"ok": true, "model": "jevk5-4b-q8"}).

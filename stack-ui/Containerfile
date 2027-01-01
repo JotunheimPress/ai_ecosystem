@@ -101,7 +101,7 @@ EXPOSE 7863
 # --format docker (run-podman.sh and `stack install stackui`) — without that flag this
 # block is silently inert.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -fs http://127.0.0.1:7863/api/health || exit 1
+    CMD curl -fs "http://${STACK_UI_HOST:-127.0.0.1}:7863/api/health" || exit 1
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh

@@ -50,7 +50,7 @@ bash -n stack fortuna/start.sh        # syntax
 ```bash
 cd stack-ui
 uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python "pytincture==1.0.0" "uvicorn[standard]" jeepney pytest pip \
+uv pip install --python .venv/bin/python "pytincture==1.2.1" "uvicorn[standard]" jeepney pytest pip \
     <path to wa_pytincture_widgetset>
 PYTHON=$PWD/.venv/bin/python <path to wa_pytincture_widgetset>/scripts/dev_wheel.sh appcode
 

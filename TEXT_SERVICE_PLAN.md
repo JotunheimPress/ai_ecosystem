@@ -408,7 +408,7 @@ is its own plan in that app's repo (S-5).
 - Needs: Q-1.
 - Ticket: JotunheimPress/ai_ecosystem#36
 
-### [ ] S-8: Oracle's engine for hosted providers, with OpenRouter as the first
+### [x] S-8: Oracle's engine for hosted providers, with OpenRouter as the first
 - Files: `oracle/server.py` (`HostedEngine` and the `openrouter` profile, D-37),
   `oracle/tests/test_openrouter.py`, `oracle/tests/fake_openrouter.py`, `oracle/CLAUDE.md`.
 - Interfaces: D-37 to D-39, D-11, D-12, and D-13's `openrouter` values. Settings:
@@ -434,8 +434,9 @@ is its own plan in that app's repo (S-5).
   address in `oracle.env` is ignored. S-1's tests still pass.
 - Needs: S-1 (S-7 may change D-11 first).
 - Ticket: JotunheimPress/ai_ecosystem#37
+- Done 2026-12-30/31: HostedEngine + the openrouter profile per D-37, the fake server, the S-8 test matrix; 53 oracle tests green (re-run 2027-01-01 on the stacked branch). The profile table takes a second provider (the tests carry a made-up second profile).
 
-### [ ] S-9: `stack route <provider>`, with `openrouter` first
+### [x] S-9: `stack route <provider>`, with `openrouter` first
 - Files: `stack`, `oracle/start.sh` (mounts the secret when it exists), `router/CLAUDE.md`.
 - Interfaces:
   - The provider names are one list in `stack` (now `openrouter`), used by `route`, `oracle key`,
@@ -461,8 +462,9 @@ is its own plan in that app's repo (S-5).
   OpenRouter; bash `-n` and the existing `stack-ui/tests` pass.
 - Needs: S-4, S-8, Q-2 (for the default model id; the fake works without it).
 - Ticket: JotunheimPress/ai_ecosystem#38
+- Done 2026-12-30: `stack route <provider>` live; the fake as upstream; refused keys leave the route unchanged with the reason.
 
-### [ ] S-10: The dashboard can route text to a hosted provider
+### [x] S-10: The dashboard can route text to a hosted provider
 - Files: `stack-ui/appcode/services/stackctl.py`, `stack-ui/appcode/ui/dashboard.py`,
   `stack-ui/tests/test_status.py` (or a new `test_route.py`).
 - Interfaces: one fixed verb per provider, `route_text_openrouter` → `stack route openrouter`; the
@@ -477,6 +479,7 @@ is its own plan in that app's repo (S-5).
   screenshot of the router card in both routes.
 - Needs: S-3, S-9.
 - Ticket: JotunheimPress/ai_ecosystem#39
+- Done 2026-12-30/31: the router card offers hosted providers with a key; three bugs the live run caught are fixed and regression-tested; the KoboldCPP card stays a local-facts card under any route; a hosted engine serves the model's own context unless ORACLE_MAX_CONTEXT is set (D-9 amendment).
 
 ### [ ] S-11: OpenRouter live on this machine (changes running services and costs money: ask first)
 - Does: `stack oracle key openrouter < ~/.config/ai-ecosystem/openrouter.key`, `stack route openrouter`;

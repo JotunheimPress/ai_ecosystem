@@ -138,11 +138,15 @@ reg() { local k=$1; PORT[$k]=$2; HEALTH[$k]=$3; DESC[$k]=$4; KIND[$k]=$5; CNAME[
 # The router owns the names `koboldcpp`, `comfyui` and `fortuna` on ai-net and their host
 # ports; this machine's copies run as `*-local` behind it, with no host ports (router/,
 # HALO_PLAN.md). Health URLs go through the router: they report what frontends get.
-reg router    5001 "http://localhost:5001/__router/health" "Routes every capability to where it runs" container backend-router
+# Host-side probes must aim at the pinned BIND address when there is one (INST-002
+# R-8): with BIND=192.168.50.20 nothing listens on loopback, and a localhost probe
+# reads every service as down. Empty BIND keeps 127.0.0.1, byte for byte as before.
+HHOST="${HOST_BIND:-127.0.0.1}"
+reg router    5001 "http://$HHOST:5001/__router/health" "Routes every capability to where it runs" container backend-router
 # Oracle publishes no host port; its health is read through the router, like the others'.
-reg oracle    5001 "http://localhost:5001/__router/oracle/health" "The stack's own text API, in front of the engine" container oracle-local
-reg koboldcpp 5001 "http://localhost:5001/api/v1/model"  "LLM text generation (KoboldCPP)"          container koboldcpp-local
-reg comfyui   "$HOST_COMFY_PORT" "http://localhost:$HOST_COMFY_PORT/system_stats" "Image, video and audio generation (ComfyUI)" container comfyui-local
+reg oracle    5001 "http://$HHOST:5001/__router/oracle/health" "The stack's own text API, in front of the engine" container oracle-local
+reg koboldcpp 5001 "http://$HHOST:5001/api/v1/model"  "LLM text generation (KoboldCPP)"          container koboldcpp-local
+reg comfyui   "$HOST_COMFY_PORT" "http://$HHOST:$HOST_COMFY_PORT/system_stats" "Image, video and audio generation (ComfyUI)" container comfyui-local
 # Typed decisions (/v1/systemone): JevK5 on llama.cpp. Up = model loaded (fortuna/CLAUDE.md).
 # The router publishes it on loopback only; frontends use http://fortuna:8009 on ai-net.
 reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/no, choice, score (JevK5)" container fortuna-local
@@ -151,7 +155,7 @@ reg fortuna   8009 "http://127.0.0.1:8009/health"        "Typed decisions: yes/n
 reg postgres  5432 "" "Shared database (PostgreSQL + pgvector)" container "$PG_CONTAINER"
 # Containerized like everything else, but with the host podman socket and session bus
 # mounted so it can drive them. Loopback-only by design (see stack-ui/CLAUDE.md).
-reg stackui   7863 "http://127.0.0.1:7863/api/health"    "Control dashboard for the stack itself"    container stackui
+reg stackui   7863 "http://$HHOST:7863/api/health"    "Control dashboard for the stack itself"    container stackui
 
 # Facing names. The key on the left is what you type (`stack koboldcpp`) and what every
 # target check matches — this is only what a UI puts on the card, so a product rename never
@@ -191,10 +195,12 @@ declare -A CAP=(
 declare -A LOCAL_PROBE=(
   # Released (`stack gpu-release`) still answers, with the model "inactive": not up. (1.111.2
   # says plain "inactive" then, without its usual "koboldcpp/" prefix; both are matched.)
-  [koboldcpp]="curl -sf -m 3 http://127.0.0.1:5001/api/v1/model | grep -qvE '\"(koboldcpp/)?inactive\"'"
-  [comfyui]="python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8188/system_stats\", timeout=3)'"
+  [koboldcpp]="curl -sf -m 3 http://$HHOST:5001/api/v1/model | grep -qvE '\"(koboldcpp/)?inactive\"'"
+  # The host port (HOST_COMFY_PORT, BIND-aware) — not a hardcoded 8188, which on the
+  # Halo is Rex's own preinstalled ComfyUI and would answer for the wrong service.
+  [comfyui]="python3 -c 'import urllib.request as u; u.urlopen(\"http://$HHOST:$HOST_COMFY_PORT/system_stats\", timeout=3)'"
   [fortuna]="curl -sf -m 3 -o /dev/null http://127.0.0.1:8009/health"
-  [oracle]="python3 -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:5001/health\", timeout=3)'"
+  [oracle]="python3 -c 'import urllib.request as u; u.urlopen(\"http://$HHOST:5001/health\", timeout=3)'"
 )
 
 # ---- frontends: discovered, not registered ---------------------------------------------
@@ -1285,7 +1291,11 @@ cmd_status() {
 #     "release": { "version": "1.0.0", "commit": "eb1e253"|null, "modified": bool },
 #     "switch": same as "boot" — its old name, kept for older readers
 #     "route": { "text": "koboldcpp-local:5001", "where": "local"|"halo",
-#                "router_config": "current"|"stale"|null },   null = router not running
+#                "router_config": "current"|"stale"|null,   null = router not running
+#                "halo": "ready"|"self"|"none" },   the Halo hop's offer state:
+#                "ready" = halo.env names another machine; "self" = this machine
+#                is the Halo box (the card must not offer routing to itself);
+#                "none" = no halo.env. Older stacks send no field (read as ready).
 #     "apps": [ { "name", "group": backend|frontend|control, "label", "capability"|null,
 #                 "port", "up", "container", "description",
 #                 backends:  "local": { "state": up|loading|released|stopped|absent|down,
@@ -1306,7 +1316,7 @@ status_json() {
     "$SELF/router/start.sh" --check && cfg=current || cfg=stale
   fi
   {
-    echo "S$US$sw$US$(text_target)$US$(route_where)$US$cfg$US$(via_oracle && route_now)"
+    echo "S$US$sw$US$(text_target)$US$(route_where)$US$cfg$US$(via_oracle && route_now)$US$(halo_state)"
     echo "R$US$STACK_VERSION$US$(stack_commit)$US$(stack_modified && echo 1)"
     echo "U$US$HOST_USER_ROOT$US$([ -n "$HOST_USER_ROOT" ] && [ -d "$HOST_USER_ROOT" ] && echo 1)$US$HOST_USER_ROOT_ERR"
     for a in "${all[@]}"; do
@@ -1338,7 +1348,12 @@ for line in sys.stdin:
     if f[0] == "S":
         out["boot"] = out["switch"] = f[1] or None
         out["route"] = {"text": f[2], "where": f[3], "router_config": f[4] or None,
-                        "via": (f[5] if len(f) > 5 else "") or None}
+                        "via": (f[5] if len(f) > 5 else "") or None,
+                        # "ready" (another machine) | "self" (this machine is the box)
+                        # | "none" (no halo.env): the router card offers the Halo hop
+                        # only on "ready". "ready" also covers an older stack, whose
+                        # line carries no such field.
+                        "halo": (f[6] if len(f) > 6 and f[6] else "") or "ready"}
     elif f[0] == "R":
         out["release"] = {"version": f[1], "commit": f[2] or None, "modified": f[3] == "1"}
     elif f[0] == "U":
@@ -1587,6 +1602,28 @@ halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never 
   local v; v=$(grep -oP '^HALO_HOST=\K.*' "$SELF/halo.env" 2>/dev/null | tr -d "\"'" | head -1)
   [[ "$v" =~ ^[A-Za-z0-9.-]+$ ]] && echo "$v"
 }
+# Is the Halo box this machine itself? The appliance pins its own island address in
+# its own halo.env, and `route halo` from the Halo would point the router's text hop
+# at itself — a loop. Compare by name, and where the name resolves, by every address
+# this machine answers on.
+halo_is_self() {
+  local h; h=$(halo_host) || return 1
+  local hostn; hostn=$(hostname 2>/dev/null) || return 1
+  [[ "$h" == "$hostn" || "$h" == "${hostn%%.*}" ]] && return 0
+  local ip
+  for ip in $(getent hosts "$h" 2>/dev/null | awk '{print $1}'); do
+    hostname -I 2>/dev/null | tr ' ' '\n' | grep -qFx "$ip" && return 0
+  done
+  return 1
+}
+
+# What the router card may offer for the Halo hop: "ready" (another machine, halo.env
+# names it), "self" (this machine is the box), "" (no halo.env — nowhere to route).
+halo_state() {
+  local h; h=$(halo_host) || { echo none; return 0; }
+  if halo_is_self; then echo self; else echo ready; fi
+}
+
 # Write the router's hop and reload it; returns once the new route is live (or the router is
 # down, where the file is what its next start reads).
 route_reload_hop() {   # $1 = the hop (koboldcpp-local:5001 | <host>:5001 | oracle-local:5001)
@@ -1616,7 +1653,11 @@ cmd_route() {
               echo "text → $(text_target)$(via_oracle && echo " (through Oracle)")"
             fi; return 0 ;;
     local) k="koboldcpp-local:5001" ;;
-    halo)  local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
+    halo)  if halo_is_self; then
+             echo "  this machine is the Halo box — text already serves from here (stack route local)"
+             return 1
+           fi
+           local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
            k="$h:5001" ;;
     *)     if is_provider "$t"; then cmd_route_provider "$t"; return $?; fi
            echo "usage: stack route [local|halo|$(provider_list)]"; return 1 ;;
@@ -2002,12 +2043,26 @@ check_gpu_amd() {
   else
     warn "kernel $k is older than 6.18.4 — reported unstable for gfx1151 under ROCm"; bad=1
   fi
-  # ttm.pages_limit is in 4 KiB pages; unset means the kernel default (about half of RAM).
+  # ttm.pages_limit is in 4 KiB pages. A non-zero read proves nothing: the kernel
+  # default (about half of RAM) reads as a number too, and the raised value is the
+  # whole point — the big MoE plus ComfyUI need ~90 GiB together (HALO_PLAN.md).
+  # Floor: TTM_FLOOR_GIB, 96 by default (the 128 GB appliance).
   limit="$(cat /sys/module/ttm/parameters/pages_limit 2>/dev/null || true)"
+  pool="$(cat /sys/module/ttm/parameters/page_pool_size 2>/dev/null || true)"
   if [ -n "$limit" ] && [ "$limit" != 0 ]; then
-    ok "GPU may use up to $(( limit * 4 / 1024 / 1024 )) GiB (ttm.pages_limit)"
+    gib=$(( limit * 4 / 1024 / 1024 ))
+    if (( gib >= ${TTM_FLOOR_GIB:-96} )); then
+      ok "GPU may use up to $gib GiB (ttm.pages_limit)"
+      if [ -n "$pool" ] && [ "$pool" != 0 ] && [ "$pool" -ge "$limit" ]; then
+        ok "ttm.page_pool_size covers the limit ($pool pages)"
+      else
+        warn "ttm.page_pool_size ($pool) does not cover ttm.pages_limit ($limit) — set both kernel parameters (HALO_PLAN.md)"; bad=1
+      fi
+    else
+      warn "ttm.pages_limit allows only $gib GiB (the kernel default?) — the big models need ${TTM_FLOOR_GIB:-96}+ GiB: add ttm.pages_limit=27648000 ttm.page_pool_size=27648000 to the kernel command line (HALO_PLAN.md)"; bad=1
+    fi
   else
-    warn "ttm.pages_limit not set — ROCm sees about half the memory (HALO_PLAN.md: kernel parameters)"
+    warn "ttm.pages_limit unreadable — ROCm sees about half the memory; add ttm.pages_limit=27648000 ttm.page_pool_size=27648000 to the kernel command line (HALO_PLAN.md)"; bad=1
   fi
   return $bad
 }
@@ -2399,6 +2454,33 @@ cmd_install() {
 cmd_doctor() {
   echo "${C_B}$(stack_release)${C_OFF}"
   echo "${C_B}Prerequisites${C_OFF}"; check_prereqs
+  # Deep checks the host-side ones above cannot do (R-3's last item, R-8's doctor
+  # item): whether ROCm actually sees the GPU from inside its image, whether a
+  # firewall is active, and whether the pinned BIND address exists on this machine.
+  if [[ "$HOST_GPU" == amd ]] && podman image exists "$IMG_COMFY"; then
+    gpu_args
+    # --entrypoint: the comfyui image runs ComfyUI as its entrypoint, which would
+    # eat the probe as its own arguments and error out (found on the Halo).
+    if out="$(podman run --rm --entrypoint python3 "${GPU_ARGS[@]}" "$IMG_COMFY" -c 'import torch; print(int(torch.cuda.is_available()))' 2>/dev/null)"        && [[ "$out" == 1 ]]; then
+      ok "ROCm sees the GPU inside $IMG_COMFY"
+    else
+      warn "$IMG_COMFY cannot see the GPU from inside the container — check the group memberships and /dev/kfd permissions above"
+    fi
+  fi
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    warn "ufw is active — make sure it allows the stack's ports (${HOST_BIND:-all interfaces})"
+  elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    warn "firewalld is active — make sure it allows the stack's ports (${HOST_BIND:-all interfaces})"
+  else
+    ok "no active firewall (BIND is the access control: ${HOST_BIND:-all interfaces})"
+  fi
+  if [ -n "$HOST_BIND" ] && [[ "$HOST_BIND" != 127.0.0.1 ]]; then
+    if ip -o addr show 2>/dev/null | grep -qw "$HOST_BIND"; then
+      ok "BIND address $HOST_BIND is on an interface of this machine"
+    else
+      warn "BIND address $HOST_BIND is not assigned to any interface — services would bind nothing"
+    fi
+  fi
   echo "${C_B}Installed${C_OFF}"
   podman image exists "$IMG_KOBOLD" && ok "$IMG_KOBOLD" || warn "$IMG_KOBOLD missing — stack install koboldcpp"
   podman image exists "$IMG_COMFY"  && ok "$IMG_COMFY"  || warn "$IMG_COMFY missing — stack install comfyui"

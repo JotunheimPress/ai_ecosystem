@@ -121,7 +121,7 @@ how to build against the local checkout instead).
 
 ```bash
 uv venv --python 3.14 .venv
-uv pip install --python .venv/bin/python "pytincture==1.0.0" "uvicorn[standard]" jeepney pytest pip \
+uv pip install --python .venv/bin/python "pytincture==1.2.1" "uvicorn[standard]" jeepney pytest pip \
     ~/Development/Pytinc/wa_pytincture_widgetset
 PYTHON=$PWD/.venv/bin/python ~/Development/Pytinc/wa_pytincture_widgetset/scripts/dev_wheel.sh appcode
 STACK_UI_PORT=7873 .venv/bin/python service.py      # 7863 is the running container's
@@ -298,7 +298,12 @@ Deliberate, not incidental:
   never reaches the browser or this app: `stack` reads it inside the KoboldCPP container.
 - **The text route is two fixed verbs**, `route_text_local` and `route_text_halo`, with no
   target: the browser picks one of them, never a host. Halo's address comes from
-  `ai-stack/halo.env` on the stack's side.
+  `ai-stack/halo.env` on the stack's side. The card offers the Halo hop only when the
+  stack says `route.halo == "ready"` — halo.env names another machine. `self` (the env
+  names this very box — e.g. an appliance pinning its own address) and `none` (no
+  halo.env) both hide the button: routing to the Halo from the Halo would point the
+  router's text hop at itself, and with no halo.env there is nowhere to route. The
+  stack-side `route halo` verb refuses both cases for the same reason.
 - **It won't act on itself.** `stackui` is rejected as a target for mutating verbs — a
   `restart stackui` through the UI kills the server mid-request, leaving the page waiting
   on a reply that can never arrive. Stop it from a terminal.

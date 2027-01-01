@@ -266,7 +266,7 @@ class InfrastructureView(_Cards):
             switch += (f'<button class="su-btn" data-act="route_text_local"{dis} '
                        'title="stack route local">'
                        '<i class="mdi mdi-swap-horizontal"></i>Serve text locally</button>')
-        if where != "halo":
+        if where != "halo" and (r.get("halo") or "ready") == "ready":
             switch += (f'<button class="su-btn" data-act="route_text_halo"{dis} '
                        'title="stack route halo">'
                        '<i class="mdi mdi-swap-horizontal"></i>Route text to Halo</button>')
@@ -507,16 +507,27 @@ class InfrastructureView(_Cards):
                     "partial": ("su-bad", "download not finished")}.get(
                         integ, ("su-bad", "not in models.table — it will not start"))
             rows.append(self._kv("Boots", f'{esc(sel)} <span class="{note[0]}">· {note[1]}</span>'))
-        # Where it runs, when that isn't the default (all layers on the GPU).
+        # Where it runs — stated on every host (ai_ecosystem#94): silence here is
+        # how two machines disagreed (a fresh install has no fortuna.env, and the
+        # card said nothing about where Fortuna runs).
         if f.get("ngl_invalid"):
             rows.append(self._kv("GPU", '<span class="su-bad">NGL= in fortuna.env is not a whole '
                                         'number — it will not start</span>'))
         elif f.get("ngl_effective") == 0:
             rows.append(self._kv("GPU", '<span class="su-dim">none — runs on the CPU '
                                         '(NGL=0)</span>'))
-        elif f.get("ngl") is not None and f["ngl"] < 99:
-            rows.append(self._kv("GPU", f'{int(f["ngl"])} layers <span class="su-dim">'
+        elif f.get("ngl") is None:
+            rows.append(self._kv("GPU", '<span class="su-warn">not pinned — start.sh defaults '
+                                        'to all layers on the GPU</span>'))
+        elif f["ngl"] < 99:
+            n = int(f["ngl"])
+            total = f.get("n_layers")
+            fact = f'{n} of {total} layers' if total else f'{n} layers'
+            rows.append(self._kv("GPU", f'{esc(fact)} <span class="su-dim">'
                                         '(NGL in fortuna.env)</span>'))
+        else:
+            rows.append(self._kv("GPU", 'all layers on the GPU <span class="su-dim">'
+                                        '(NGL=99 in fortuna.env)</span>'))
         if f.get("restart_needed"):
             rows.append(
                 '<div class="su-banner"><i class="mdi mdi-information-outline"></i>'

@@ -33,7 +33,8 @@ def _status(where: str = "local", providers: list | None = None) -> dict:
     return {
         "version": 1, "boot": "on",
         "route": {"text": "koboldcpp-local:5001", "where": where,
-                  "router_config": "current", "via": "oracle-local:5001" if where != "local" else None},
+                  "router_config": "current", "via": "oracle-local:5001" if where != "local" else None,
+                  "halo": "ready"},
         "providers": providers or [],
         "apps": [{"name": "router", "group": "backend", "label": "Hermes", "capability": "routing",
                   "port": 5001, "up": True, "container": "backend-router", "description": "Routes text"}],
@@ -52,6 +53,14 @@ def test_one_fixed_verb_per_provider_and_no_target():
 
 
 # --- providers through status --json -------------------------------------------
+
+def test_route_halo_state_passes_through_status(monkeypatch):
+    # The stack computes the Halo hop's offer state ("ready" | "self" | "none");
+    # the dashboard only reads it — this pins that it survives the round trip.
+    data = _status()
+    data["route"]["halo"] = "self"
+    monkeypatch.setattr(stackctl, "run", _fake_run(json.dumps(data)))
+    assert stackctl.status()["route"]["halo"] == "self"
 
 @pytest.mark.parametrize("providers, keyed", [
     ([], []),
