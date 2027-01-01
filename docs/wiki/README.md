@@ -16,6 +16,8 @@ the code.
 |---|---|
 | [Getting started](getting-started.md) | Requirements, install, the first start, where models go |
 | [Fresh install — the bootstrap script](fresh-install.md) | A bare box to seven green services, one pinned bootstrap run |
+| [Installing on Windows 11](installing-on-windows.md) | The stack under WSL-2 (Ubuntu 24.04): the Omen's NVIDIA install on Windows |
+| [Installing on macOS](installing-on-macos.md) | The hybrid install: engines native (Metal, MPS), services in the podman machine VM |
 | [Running the stack](running-the-stack.md) | Start and stop, start at boot, status, gaming, logs |
 | [The dashboard](dashboard.md) | Pantheon AI Ecosystem: workspaces, screens, actions, themes, LAN access |
 | [Models](models.md) | Text (KoboldCPP), image and sound (ComfyUI), decisions (Fortuna); downloads, verification, the VRAM planner |
