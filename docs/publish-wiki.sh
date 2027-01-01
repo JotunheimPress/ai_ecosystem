@@ -40,8 +40,13 @@ if [[ -z "$OUT" && -n "$(git status --porcelain -- docs/wiki)" ]]; then
 fi
 
 ORIGIN="$(git remote get-url origin)"
-SLUG="$(sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##' <<<"$ORIGIN")"
-WIKI_URL="https://github.com/$SLUG.wiki.git"
+SLUG="$(sed -E 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)##; s#\.git$##' <<<"$ORIGIN")"
+# The wiki is reached the way origin is: a machine with only an SSH key can't push over HTTPS (#97).
+case "$ORIGIN" in
+  git@github.com:*)       WIKI_URL="git@github.com:$SLUG.wiki.git" ;;
+  ssh://git@github.com/*) WIKI_URL="ssh://git@github.com/$SLUG.wiki.git" ;;
+  *)                      WIKI_URL="https://github.com/$SLUG.wiki.git" ;;
+esac
 VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || echo unknown)"
 COMMIT="$(git rev-parse --short HEAD)"
 
