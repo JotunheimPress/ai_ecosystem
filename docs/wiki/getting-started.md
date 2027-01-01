@@ -16,6 +16,11 @@ The GPU is detected automatically. To pin it, copy `host.env.example` to `host.e
 `GPU=nvidia|amd`, and optionally `LLM_BACKEND`, `BIND` and `COMFYUI_PORT` (see
 [Architecture](architecture.md#host-profiles)).
 
+**Other hosts**: Windows 11 runs the stack under [WSL-2](installing-on-windows.md)
+(Ubuntu 24.04, the Omen's NVIDIA path); macOS runs it as a
+[hybrid](installing-on-macos.md) — engines native, services in the podman machine
+VM.
+
 ## Install
 
 ```bash
