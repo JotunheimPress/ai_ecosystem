@@ -91,8 +91,8 @@ Successfully tagged localhost/world-builder:latest
 ✓ image localhost/world-builder:latest ready (--build-only: not starting)
 installed world-builder: start it with stack world-builder
 
-==> starting world-builder …
-  ✓ world-builder up at http://localhost:7880
+==> starting world_builder …
+  ✓ world_builder up at http://localhost:7880
 ```
 
 Note the extra line the builder's build prints — `--build-only: not starting` — before the
@@ -117,6 +117,71 @@ render buttons have nothing to load. That is the next page:
 The bartender: a character-card voice assistant. Alpha — expect rough edges, and the HTTPS
 note in [Frontends](frontends.md#https) if the microphone is used from another device.
 
+Install and start:
+
+```console
+==> starting companion-assistant …
+  ✓ companion-assistant up at http://localhost:7867
+```
+
+Its install console ran quiet — no build scroll, no progress lines, just the success line
+after a wait (relayed upstream as jp-parent#130). The first start can also sit quiet
+through a warm-up; the ✓ is the signal, and on this install both arrived inside a minute.
+
+## Mythwarden — installed from a git URL
+
+One app isn't in the catalog yet: Mythwarden, the multiplayer table, still publishes from
+a private repository. It installs through the same screen's third path — **FROM A GIT URL**
+— with the repository address:
+
+```console
+$ … FROM A GIT URL → https://github.com/JotunheimPress/mythwarden.git
+  no release tagged: using its default branch, main
+  … build output …
+
+[4/4] COMMIT localhost/mythwarden:latest
+--> 09543e98f12c
+Successfully tagged localhost/mythwarden:latest
+0ee9543e98f12c6bf511b73fe6842d3dfc08047f4cbdfe2e41f15169409fe8883f
+==> Built localhost/mythwarden:latest
+installed mythwarden: start it with stack mythwarden
+```
+
+No release tags on the repo, so the installer says it is using the default branch —
+expected, and the same code the workstation runs.
+
+Two things this path needs that the catalog path doesn't:
+
+- **A read-only token when the repository is private.** The clone fails once without
+  one, and the dashboard answers with the remedy: paste a fine-grained token
+  (resource owner `jotunheimpress`, access to only this repository, Contents:
+  Read-only) and it is saved under `stack-ui/credentials.json`, used for every
+  install, update and update check under `github.com/JotunheimPress`. Delete it the
+  day the repository goes public.
+- **Its database login before the first start.** Mythwarden keeps campaign state in
+  the shared database and refuses to start without it — part 1's command, once more
+  for mythwarden:
+
+```console
+$ stack db add mythwarden --in jotunheim
+'mythwarden' can log in to database 'jotunheim'
+  settings, for podman run --env-file: …/postgres/clients/mythwarden.env
+```
+
+Start, landing on its own login page — Mythwarden signs its players in itself, not
+through the shared front door:
+
+```console
+==> starting mythwarden …
+  ✓ mythwarden up at http://localhost:7869
+```
+
+`GET /api/health` reports its two dependencies from inside the app:
+
+```json
+{"ok":true,"services":{"narrative_engine":true,"store":{"kind":"postgres","up":true}}}
+```
+
 ## The ports, once they are all up
 
 | App | Port |
@@ -126,6 +191,7 @@ note in [Frontends](frontends.md#https) if the microphone is used from another d
 | narrative_engine | 7866 |
 | Cantinero | 7867 |
 | Iguana Studio | 7862 |
+| Mythwarden | 7869 |
 | world_builder | 7880 |
 
 ---
