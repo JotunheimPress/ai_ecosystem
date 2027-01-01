@@ -42,6 +42,8 @@ postgres`) on a machine updated without it; until then it shows as down. Plan an
   in Postgres comments, and nothing else is touched. Passwords go in on stdin and come out only in
   `$ECO/postgres/clients/OWNER.env` (600). It deletes only old backups: a dropped owner's settings
   move to `dropped/`, a failed backup stays `.partial`, which `stack doctor` reports.
+  It runs as the container's postgres user by number (`PG_UID`), never `-u postgres`: on some machines
+  podman can't resolve user names in `exec` (#98).
 - **Daily backups:** `ai-stack-db-backup.timer` (templates at the repo root, installed and enabled by
   `stack install postgres`) runs `stack db nightly` at 03:30. A database is pruned to its newest 7 only
   after its own new backup succeeded; backups made by hand count. Skipped while Postgres is down.

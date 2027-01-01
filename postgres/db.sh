@@ -39,7 +39,7 @@ name_ok() {   # $1 = what it is, $2 = the name
 }
 
 # Names pass name_ok before they reach SQL; passwords only ever travel on stdin.
-sql() { podman exec -i -u postgres "$C" psql -XAtq -v ON_ERROR_STOP=1 -d "${1:-postgres}"; }
+sql() { podman exec -i -u "$PG_UID" "$C" psql -XAtq -v ON_ERROR_STOP=1 -d "${1:-postgres}"; }
 ask() { sql "${2:-postgres}" <<<"$1"; }
 owner_db() {   # the database an owner of ours lives in; nothing if there is no such owner
   ask "select substr(d.description, 17) from pg_roles r
@@ -159,8 +159,8 @@ backup_one() {   # $1 = database; prints the file
   f="${BACKUPS}/$1-$(date +%Y%m%d-%H%M%S).dump"
   [[ ! -e $f && ! -e $f.partial ]] || { echo "db: $f already exists" >&2; return 1; }
   # Named .dump only once it is complete and reads back.
-  if podman exec -u postgres "$C" pg_dump -Fc -d "$1" >"$f.partial" \
-     && podman exec -i -u postgres "$C" pg_restore --list <"$f.partial" >/dev/null; then
+  if podman exec -u "$PG_UID" "$C" pg_dump -Fc -d "$1" >"$f.partial" \
+     && podman exec -i -u "$PG_UID" "$C" pg_restore --list <"$f.partial" >/dev/null; then
     mv "$f.partial" "$f"; echo "$f"
   else
     echo "db: backup of '$1' failed ($f.partial); earlier backups are untouched" >&2; return 1
@@ -223,7 +223,7 @@ cmd_restore() {
   name_ok database "$d"
   [ -f "$file" ] || die "no file $file"
   if db_exists "$d"; then die "database '$d' already exists; restore always makes a new one"; fi
-  toc="$(podman exec -i -u postgres "$C" pg_restore --list <"$file")" || die "$file is not a readable backup"
+  toc="$(podman exec -i -u "$PG_UID" "$C" pg_restore --list <"$file")" || die "$file is not a readable backup"
   # Entries are "id; oid oid TYPE schema name owner". Ones without an owner (extensions) end in
   # a space; Postgres' own roles are left out.
   owners="$(grep -v -e '^;' -e ' $' <<<"$toc" | awk 'NF {print $NF}' \
@@ -232,7 +232,7 @@ cmd_restore() {
     [ -n "$(owner_db "$o")" ] || die "the backup belongs to '$o', which does not exist here — stack db add $o first"
   done
   make_db "$d"
-  if ! podman exec -i -u postgres "$C" pg_restore --exit-on-error --single-transaction -d "$d" <"$file"; then
+  if ! podman exec -i -u "$PG_UID" "$C" pg_restore --exit-on-error --single-transaction -d "$d" <"$file"; then
     ask "drop database \"$d\""      # the new, empty one made a moment ago
     die "restore failed; '$d' was not kept and nothing else changed"
   fi
@@ -287,10 +287,14 @@ if [ -z "${PG_OURS}" ] || ! podman exec "$C" pg_isready -q -h 127.0.0.1 -U postg
   if [ "$verb" = nightly ]; then echo "Postgres is not running — backups skipped"; exit 0; fi
   die "Postgres is not running — stack postgres"
 fi
+# As the image's postgres user, by number: podman on some machines can't resolve any user name in
+# `exec -u` ("unable to find user postgres", #98). Asked of the container, since images differ.
+PG_UID="$(podman exec "$C" sh -c 'echo "$(id -u postgres):$(id -g postgres)"')" || PG_UID=""
+[[ $PG_UID =~ ^[0-9]+:[0-9]+$ ]] || die "couldn't find the postgres user in the container $C"
 if [ "$verb" = shell ]; then
   [ $# -le 1 ] || usage
   if [ $# = 1 ]; then name_ok database "$1"; fi
   tty=(); if [ -t 0 ]; then tty=(-t); fi       # piped SQL must end with its input
-  exec podman exec -i "${tty[@]}" -u postgres "$C" psql -d "${1:-postgres}"
+  exec podman exec -i "${tty[@]}" -u "$PG_UID" "$C" psql -d "${1:-postgres}"
 fi
 "cmd_$verb" "$@"
