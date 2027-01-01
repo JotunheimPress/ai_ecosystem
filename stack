@@ -36,7 +36,11 @@
 #   stack down [target]   stop  all|backends|frontends|<app>   (default: all)
 #   stack restart <app>
 #   stack logs <app>
-#   stack route [local|halo]  show / set where text is served (backend router)
+#   stack route [local|halo|<provider>]  show / set where text is served (backend router);
+#                           <provider> is a hosted engine (openrouter; asks Oracle first with a
+#                           test request costing a fraction of a cent). Providers with a profile:
+#                           openrouter
+#   stack oracle key <provider>  that provider's API key on stdin becomes its podman secret
 #   stack gpu-release [koboldcpp]  free this machine's text model's GPU memory for other work
 #                           (art, games): the model is unloaded, the container keeps running
 #   stack gpu-restore [koboldcpp]  load it again, same model and settings (seconds, not a boot);
@@ -1110,8 +1114,17 @@ port_pid() { ss -tlnHp 2>/dev/null | grep -F ":$1" | grep -oP 'pid=\K[0-9]+' | h
 wait_up() { local a=$1 n=${2:-60} i; for ((i=0;i<n;i++)); do ready "$a" && return 0; sleep 2; done; return 1; }
 
 # Is what the router serves for this app THIS machine's copy? Only text can be routed
-# elsewhere (`stack route halo`); everything else is always served locally.
-route_is_local() { [[ "$(text_target)" == koboldcpp-local:* ]]; }
+# elsewhere (`stack route halo`, or a hosted provider, D-38); everything else is always local.
+route_is_local() {
+  if via_oracle && [[ -f $ORACLE_STATE/oracle.env ]]; then
+    case "$(oracle_env ORACLE_ROUTE)" in
+      local)  return 0 ;;
+      halo)   return 1 ;;
+      *)      is_provider "$(oracle_env ORACLE_ROUTE)" && return 1 ;;
+    esac
+  fi
+  [[ "$(text_target)" == koboldcpp-local:* ]]
+}
 serves_local()   { [[ $1 != koboldcpp ]] || route_is_local; }
 
 # This machine's copy of a backend, bypassing the router:
@@ -1293,7 +1306,7 @@ status_json() {
     "$SELF/router/start.sh" --check && cfg=current || cfg=stale
   fi
   {
-    echo "S$US$sw$US$(text_target)$US$(route_is_local && echo local || echo halo)$US$cfg$US$(via_oracle && route_now)"
+    echo "S$US$sw$US$(text_target)$US$(route_where)$US$cfg$US$(via_oracle && route_now)"
     echo "R$US$STACK_VERSION$US$(stack_commit)$US$(stack_modified && echo 1)"
     echo "U$US$HOST_USER_ROOT$US$([ -n "$HOST_USER_ROOT" ] && [ -d "$HOST_USER_ROOT" ] && echo 1)$US$HOST_USER_ROOT_ERR"
     for a in "${all[@]}"; do
@@ -1309,10 +1322,17 @@ status_json() {
       [[ $g == frontend && -n "$HOST_USER_ROOT" && -d "$HOST_USER_ROOT/$a" ]] && files="$HOST_USER_ROOT/$a"
       echo "A$US$a$US$g$US${LABEL[$a]:-$a}$US${CAP[$a]:-}$US${PORT[$a]}$US${UP[$a]}$US${CNAME[$a]}$US$loc$US$probed$US${FICON[$a]:-}$US${FHTTPS[$a]:-}$US${FHTTPS_SETUP[$a]:-}$US$files$US${DESC[$a]}"
     done
+    # The hosted providers, for the dashboard's router card: which have a key (D-38, S-10).
+    secrets="$(podman secret ls --format '{{.Name}}' 2>/dev/null || true)"
+    for p in "${PROVIDERS[@]}"; do
+      grep -qFx "oracle-$p-key" <<<"$secrets" && hk=1 || hk=0
+      echo "P$US$p$US${PROVIDER_LABEL[$p]:-$p}$US$hk$US$(oracle_env "ORACLE_${p^^}_MODEL")"
+    done
     for w in "${FRONTEND_WARN[@]}"; do echo "W$US$w"; done
   } | python3 -c '
 import json, sys
-out = {"version": 1, "release": None, "boot": None, "switch": None, "route": {}, "apps": [], "warnings": []}
+out = {"version": 1, "release": None, "boot": None, "switch": None, "route": {}, "apps": [],
+       "providers": [], "warnings": []}
 for line in sys.stdin:
     f = line.rstrip("\n").split("\x1f")
     if f[0] == "S":
@@ -1333,6 +1353,9 @@ for line in sys.stdin:
             app.update(icon=icon, https_port=int(https) if https else None, https_setup=setup,
                        files=files or None)
         out["apps"].append(app)
+    elif f[0] == "P":
+        out["providers"].append({"name": f[1], "label": f[2], "has_key": f[3] == "1",
+                                 "model": f[4] or None})
     elif f[0] == "W":
         out["warnings"].append(f[1])
 print(json.dumps(out))
@@ -1514,6 +1537,27 @@ ROUTE_FILE="$ECO/router/route.conf"
 # text_target follows it.
 route_now() { grep -oP 'set \$kobold_up \K[^;]+' "$ROUTE_FILE" 2>/dev/null || echo "koboldcpp-local:5001"; }
 via_oracle() { [[ "$(route_now)" == oracle-local:* ]]; }
+
+# The hosted providers Oracle can route to (TEXT_SERVICE_PLAN.md D-37/D-38): one list, used by
+# `stack route`, `stack oracle key`, `stack doctor` and what gets mounted (oracle/start.sh mounts
+# whatever oracle-<provider>-key secrets exist). A name not on it does not exist (D-39).
+PROVIDERS=(openrouter)
+declare -A PROVIDER_LABEL=( [openrouter]="OpenRouter" )
+is_provider() { local q; for q in "${PROVIDERS[@]}"; do [[ $q == "$1" ]] && return 0; done; return 1; }
+provider_list() { local q out=""; for q in "${PROVIDERS[@]}"; do out+="$q "; done; echo "${out% }"; }
+
+# One setting's value from oracle.env (parsed, never sourced), or nothing.
+oracle_env() { grep -oP "^$1=\K.*" "$ORACLE_STATE/oracle.env" 2>/dev/null | head -1; }
+
+# where text is made: local | halo | <provider> (D-38). route.conf's hop stays Oracle either
+# way (D-14); which engine Oracle serves is in its settings.
+route_where() {
+  if via_oracle && [[ -f $ORACLE_STATE/oracle.env ]]; then
+    local r; r=$(oracle_env ORACLE_ROUTE)
+    { [[ $r == local || $r == halo ]] || is_provider "$r"; } && { echo "$r"; return; }
+  fi
+  route_is_local && echo local || echo halo
+}
 text_target() {
   if via_oracle; then
     grep -oP '^ORACLE_KOBOLD_URL=http://\K[A-Za-z0-9.-]+:[0-9]+' "$ORACLE_STATE/oracle.env" 2>/dev/null \
@@ -1523,7 +1567,13 @@ text_target() {
   fi
 }
 route_name() {
-  local n; route_is_local && n=local || n="halo ($(text_target | cut -d: -f1))"
+  local p m n
+  if via_oracle && { p="$(oracle_env ORACLE_ROUTE)"; is_provider "$p"; }; then
+    m="$(oracle_env "ORACLE_${p^^}_MODEL")"
+    echo "$p (${m:-no model set})"
+    return
+  fi
+  route_is_local && n=local || n="halo ($(text_target | cut -d: -f1))"
   via_oracle && n+=" through Oracle"
   echo "$n"
 }
@@ -1537,14 +1587,39 @@ halo_host() {   # HALO_HOST from ai-stack/halo.env (git-ignored), parsed, never 
   local v; v=$(grep -oP '^HALO_HOST=\K.*' "$SELF/halo.env" 2>/dev/null | tr -d "\"'" | head -1)
   [[ "$v" =~ ^[A-Za-z0-9.-]+$ ]] && echo "$v"
 }
+# Write the router's hop and reload it; returns once the new route is live (or the router is
+# down, where the file is what its next start reads).
+route_reload_hop() {   # $1 = the hop (koboldcpp-local:5001 | <host>:5001 | oracle-local:5001)
+  local hop=$1 i
+  mkdir -p "$(dirname "$ROUTE_FILE")"
+  printf 'set $kobold_up %s;\n' "$hop" > "$ROUTE_FILE.tmp" && mv "$ROUTE_FILE.tmp" "$ROUTE_FILE" || return 1
+  if podman container exists "${CNAME[router]}" 2>/dev/null \
+     && [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[router]}" 2>/dev/null)" == running ]]; then
+    podman exec "${CNAME[router]}" nginx -s reload >/dev/null 2>&1 \
+      || { echo "  ${C_RED}✗${C_OFF} router rejected the new route — check: stack logs router"; return 1; }
+    # Reload is graceful: new workers take new requests a few hundred ms later, and replies
+    # already streaming finish on the old route. Return once the new route is live.
+    for i in $(seq 1 20); do
+      curl -sf -m 1 "http://localhost:${PORT[router]}/__router/route" 2>/dev/null | grep -qF "text $hop" && break
+      sleep 0.25
+    done
+  fi
+  return 0
+}
+
 cmd_route() {
-  local t=${1:-} k
+  local t=${1:-} k p
   case "$t" in
-    "")    echo "text → $(text_target)$(via_oracle && echo " (through Oracle)")"; return 0 ;;
+    "")    if via_oracle && { p="$(oracle_env ORACLE_ROUTE)"; is_provider "$p"; }; then
+              echo "text → $(route_name)"
+            else
+              echo "text → $(text_target)$(via_oracle && echo " (through Oracle)")"
+            fi; return 0 ;;
     local) k="koboldcpp-local:5001" ;;
     halo)  local h; h=$(halo_host) || { echo "no valid HALO_HOST in $SELF/halo.env (HALO_PLAN.md Phase 2)"; return 1; }
            k="$h:5001" ;;
-    *)     echo "usage: stack route [local|halo]"; return 1 ;;
+    *)     if is_provider "$t"; then cmd_route_provider "$t"; return $?; fi
+           echo "usage: stack route [local|halo|$(provider_list)]"; return 1 ;;
   esac
   oracle_settings "$t" "http://$k" || return 1
   # Installed, Oracle is the router's hop and picks the engine itself (D-14). If it can't be
@@ -1555,42 +1630,128 @@ cmd_route() {
     if oracle_answers; then hop="oracle-local:5001"
     else echo "  ${C_RED}!${C_OFF} Oracle isn't answering, so text goes straight to $k (stack logs oracle; then stack route $t)"; fi
   fi
-  [[ $hop == "$(route_now)" && -f $ROUTE_FILE ]] && { echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"; return 0; }
-  mkdir -p "$(dirname "$ROUTE_FILE")"
-  printf 'set $kobold_up %s;\n' "$hop" > "$ROUTE_FILE.tmp" && mv "$ROUTE_FILE.tmp" "$ROUTE_FILE"
-  if podman container exists "${CNAME[router]}" 2>/dev/null \
-     && [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[router]}" 2>/dev/null)" == running ]]; then
-    podman exec "${CNAME[router]}" nginx -s reload >/dev/null 2>&1 \
-      || { echo "  ${C_RED}✗${C_OFF} router rejected the new route — check: stack logs router"; return 1; }
-    # Reload is graceful: new workers take new requests a few hundred ms later, and replies
-    # already streaming finish on the old route. Return once the new route is live.
-    local i
-    for i in $(seq 1 20); do
-      curl -sf -m 1 "http://localhost:${PORT[router]}/__router/route" 2>/dev/null | grep -qF "text $hop" && break
-      sleep 0.25
-    done
+  if [[ $hop == "$(route_now)" && -f $ROUTE_FILE ]]; then
+    echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"; return 0
   fi
+  route_reload_hop "$hop" || return 1
   echo "  ${C_GREEN}✓${C_OFF} text → $k$([[ $hop != "$k" ]] && echo " through Oracle")"
+}
+
+# `stack route <provider>` (D-38, D-14): Oracle serves that provider's engine, and the router's
+# hop stays Oracle — text never moves from one engine to another by itself (D-40), so there is
+# no direct-to-KoboldCPP fallback on this route. Before anything is switched, one request of a
+# few tokens goes out with this key and model (a fraction of a cent, D-22's spirit): refused,
+# the route stays exactly as it was and the reason is printed.
+cmd_route_provider() {   # $1 = a provider on the list
+  local p=$1 name key base data body out code msg
+  [[ -d $ORACLE_STATE ]] || { echo "Oracle is not installed — stack install oracle"; return 1; }
+  podman secret inspect "oracle-$p-key" >/dev/null 2>&1 \
+    || { echo "  ${C_RED}✗${C_OFF} no key for $p — set one first: stack oracle key $p"; return 1; }
+  name="$(oracle_env "ORACLE_${p^^}_MODEL")"
+  [[ -n $name ]] || { echo "  ${C_RED}✗${C_OFF} no model for $p — put ORACLE_${p^^}_MODEL=<model id> in $ORACLE_STATE/oracle.env"; return 1; }
+  # Same rule as Oracle itself (D-39): the override comes from the environment only, never from
+  # oracle.env — the tests point both at their fake with it.
+  base="${ORACLE_OPENROUTER_URL:-https://openrouter.ai/api/v1}"
+  [[ $p == openrouter ]] || base="${ORACLE_${p^^}_URL:-}"
+  # podman 6's --showsecret answers with the whole inspect JSON; the payload is SecretData.
+  key="$(podman secret inspect --showsecret "oracle-$p-key" 2>/dev/null \
+    | grep -oP '"SecretData": "\K[^\"]*')"
+  data="$(oracle_env "ORACLE_${p^^}_DATA")"
+  body="{\"model\":\"$name\",\"max_tokens\":5,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the single word OK.\"}]"
+  [[ $data == deny ]] && body+=",\"provider\":{\"data_collection\":\"deny\"}"
+  body+="}"
+  echo "  testing $name on ${PROVIDER_LABEL[$p]:-$p} with a few tokens…"
+  out="$(curl -sS -m 40 -H "Authorization: Bearer $key" \
+        -H "HTTP-Referer: https://github.com/JotunheimPress/ai_ecosystem" -H "X-Title: AI Ecosystem" \
+        -H 'Content-Type: application/json' -d "$body" -w '\n%{http_code}' "$base/chat/completions" 2>&1)"
+  code="${out##*$'\n'}"
+  if [[ ! $code =~ ^2 ]]; then
+    msg="$(printf '%s' "${out%$'\n'*}" | python3 -c 'import json,sys
+try: print((json.load(sys.stdin).get("error") or {}).get("message") or "no message")
+except Exception: print("no message")' 2>/dev/null || echo "no message")"
+    echo "  ${C_RED}✗${C_OFF} ${PROVIDER_LABEL[$p]:-$p} refused the test request (HTTP ${code:-?}): $msg"
+    if [[ $code == 404 && $msg == *guardrail* ]]; then
+      echo "    ${C_DIM}a guardrail 404: the workspace's guardrail settings decide which models this key may use (TEXT_SERVICE_PLAN.md D-33)${C_OFF}"
+    fi
+    echo "    ${C_DIM}the route stays as it was: $(route_name)${C_OFF}"
+    return 1
+  fi
+  echo "  ${C_GREEN}✓${C_OFF} $name answered"
+  oracle_settings "$p" "" || return 1
+  # The router's hop must not point at an Oracle that isn't there: start it if needed, and only
+  # then switch (D-14). There is no direct fallback from a provider route (D-40).
+  oracle_answers || "$SELF/oracle/start.sh" >/dev/null 2>&1
+  if ! oracle_answers; then
+    echo "  ${C_RED}✗${C_OFF} Oracle would not start — the route is set for its next start (stack logs oracle)"; return 1
+  fi
+  if [[ "oracle-local:5001" == "$(route_now)" && -f $ROUTE_FILE ]]; then
+    echo "  ${C_GREEN}✓${C_OFF} text → $(route_name)"; return 0
+  fi
+  route_reload_hop "oracle-local:5001" || return 1
+  echo "  ${C_GREEN}✓${C_OFF} text → $(route_name)"
+}
+
+# `stack oracle key <provider>` (D-8, D-38): the key on stdin becomes that provider's podman
+# secret — its only home for Oracle — and oracle-local is recreated so the new key is mounted.
+# Never on a command line (shell history, ps), never echoed.
+cmd_oracle_key() {   # $1 = a provider on the list
+  local p=$1 secret t
+  is_provider "$p" || { echo "unknown provider: ${p:-<none>} (these have profiles: $(provider_list))"; return 1; }
+  if [[ -t 0 ]]; then
+    read -rsp "key for ${PROVIDER_LABEL[$p]:-$p} (hidden): " t; echo
+  else
+    IFS= read -r t || true
+  fi
+  t="$(printf '%s' "$t" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+  [[ -n $t ]] || { echo "no key on stdin"; return 1; }
+  secret="oracle-$p-key"
+  podman secret rm "$secret" >/dev/null 2>&1
+  printf '%s' "$t" | podman secret create "$secret" - >/dev/null \
+    || { echo "  ${C_RED}✗${C_OFF} podman refused the secret — set it again: stack oracle key $p"; return 1; }
+  echo "  ${C_GREEN}✓${C_OFF} key saved as the podman secret $secret"
+  if podman container exists "${CNAME[oracle]}" 2>/dev/null; then
+    echo "  recreating oracle-local so the new key is mounted…"
+    "$SELF/oracle/start.sh" >/dev/null \
+      && echo "  ${C_GREEN}✓${C_OFF} oracle-local is up with the new key" \
+      || { echo "  ${C_RED}✗${C_OFF} oracle-local did not come back — check: stack logs oracle"; return 1; }
+  else
+    echo "  ${C_DIM}oracle-local picks the key up at its next start (stack oracle)${C_OFF}"
+  fi
 }
 
 # Keep the router's hop in step with Oracle: through it when it is installed and answering,
 # straight to the engine when it isn't (D-10, D-14). `stack up` runs this right after the router
 # and after Oracle, before KoboldCPP is checked through whichever hop that leaves.
 text_route_sync() {
+  # A provider route keeps the hop on Oracle even while it is down: text never moves from one
+  # engine to another by itself (D-40), so there is no silent fall-back to the local model.
+  if via_oracle && is_provider "$(oracle_env ORACLE_ROUTE)"; then return 0; fi
   local want=0
   [[ -d $ORACLE_STATE ]] && oracle_answers && want=1
   if { ((want)) && ! via_oracle; } || { ((!want)) && via_oracle; }; then
-    cmd_route "$(route_is_local && echo local || echo halo)"
+    cmd_route "$(route_where)"
   fi
 }
 
 # Oracle's settings follow the route (TEXT_SERVICE_PLAN.md D-9, D-14): which KoboldCPP it talks
 # to. Only fixed values or a validated host reach the file, as for route.conf. A running Oracle
 # re-reads it at once; it refuses that request from anywhere but its own container.
-oracle_settings() {   # $1 = local|halo, $2 = http://host:port
+oracle_settings() {   # $1 = local|halo|<provider>; $2 = http://host:port, empty: keep the current one
   [[ -d $ORACLE_STATE ]] || return 0
-  printf '# Written by stack (stack route). Parsed, never sourced, by oracle/server.py.\nORACLE_ROUTE=%s\nORACLE_KOBOLD_URL=%s\n' \
-    "$1" "$2" > "$ORACLE_STATE/oracle.env.tmp" && mv "$ORACLE_STATE/oracle.env.tmp" "$ORACLE_STATE/oracle.env" || return 1
+  local url=$2 kept="" line
+  [[ -n $url ]] || url="$(oracle_env ORACLE_KOBOLD_URL)"
+  [[ -n $url ]] || url="http://koboldcpp-local:5001"
+  # The whole file is rewritten, keeping everything but the two lines this decides (D-9): a
+  # provider's model and fallback survive every `stack route local` and back.
+  if [[ -f $ORACLE_STATE/oracle.env ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+      [[ $line =~ ^ORACLE_(ROUTE|KOBOLD_URL)= ]] && continue
+      [[ $line == \#* ]] && continue                    # the header is written fresh below
+      kept+="$line"$'\n'
+    done < "$ORACLE_STATE/oracle.env"
+  fi
+  printf '# Written by stack (stack route). Parsed, never sourced, by oracle/server.py.\nORACLE_ROUTE=%s\nORACLE_KOBOLD_URL=%s\n%s' \
+    "$1" "$url" "$kept" > "$ORACLE_STATE/oracle.env.tmp" && mv "$ORACLE_STATE/oracle.env.tmp" "$ORACLE_STATE/oracle.env" || return 1
   [[ "$(podman inspect -f '{{.State.Status}}' "${CNAME[oracle]}" 2>/dev/null)" == running ]] || return 0
   podman exec "${CNAME[oracle]}" python3 -c 'import urllib.request as u
 u.urlopen(u.Request("http://127.0.0.1:5001/oracle/v1/reload", data=b"", method="POST"), timeout=5)' >/dev/null 2>&1 \
@@ -1602,7 +1763,7 @@ u.urlopen(u.Request("http://127.0.0.1:5001/oracle/v1/reload", data=b"", method="
 # `stack koboldcpp` (or restart) still loads it.
 backend_wanted() {
   if [[ $1 == koboldcpp ]] && ! route_is_local; then
-    echo "  koboldcpp: text is routed to $(text_target) — local copy not loaded ${C_DIM}(stack koboldcpp loads it)${C_OFF}"
+    echo "  koboldcpp: text is routed to $(route_name) — local copy not loaded ${C_DIM}(stack koboldcpp loads it)${C_OFF}"
     return 1
   fi
 }
@@ -1951,9 +2112,13 @@ install_oracle() {
   fi
   local route=local url="http://koboldcpp-local:5001"
   route_is_local || { route=halo; url="http://$(text_target)"; }
-  ORACLE_ROUTE=$route ORACLE_KOBOLD_URL=$url ORACLE_STATE="$ORACLE_STATE" "$SELF/oracle/start.sh" --setup >/dev/null \
+  ORACLE_ROUTE=$route ORACLE_KOBOLD_URL=$url ORACLE_STATE="$ORACLE_STATE" \
+    ORACLE_OPENROUTER_MODEL="${ORACLE_OPENROUTER_MODEL:-}" \
+    ORACLE_OPENROUTER_FALLBACK="${ORACLE_OPENROUTER_FALLBACK:-}" \
+    "$SELF/oracle/start.sh" --setup >/dev/null \
     || { warn "could not write $ORACLE_STATE/oracle.env"; return 1; }
   ok "settings in $ORACLE_STATE/oracle.env — start with: stack oracle (then at every stack up)"
+  ok "a hosted provider's key goes in with: stack oracle key <provider> ($(provider_list))"
 }
 
 install_koboldcpp() {
@@ -2259,9 +2424,17 @@ cmd_doctor() {
        && ! "$SELF/oracle/start.sh" --check; then
       warn "Oracle runs an older server.py than this checkout — stack up recreates it"
     fi
+    local rp; rp="$(oracle_env ORACLE_ROUTE)"
+    if is_provider "$rp"; then
+      podman secret inspect "oracle-$rp-key" >/dev/null 2>&1 \
+        || warn "routed to $rp with no key — stack oracle key $rp"
+      [[ -n "$(oracle_env "ORACLE_${rp^^}_MODEL")" ]] \
+        || warn "routed to $rp with no model — put ORACLE_${rp^^}_MODEL=<model id> in $ORACLE_STATE/oracle.env"
+    fi
     local oh; oh=$(curl -sf -m 3 "${HEALTH[oracle]}" 2>/dev/null) \
       && [[ $oh == *'"engine_up": false'* ]] \
-      && warn "Oracle is up but its engine is not answering ($(grep -oP '^ORACLE_KOBOLD_URL=\K.*' "$ORACLE_STATE/oracle.env" 2>/dev/null))"
+      && warn "Oracle is up but its engine is not answering ($(grep -oP '"reason": "\K[^"]*' <<<"$oh" \
+        || grep -oP '^ORACLE_KOBOLD_URL=\K.*' "$ORACLE_STATE/oracle.env" 2>/dev/null))"
   else
     warn "Oracle not installed — stack install oracle"
   fi
@@ -2326,6 +2499,7 @@ case "${1:-}" in
   restart)   cmd_restart "${2:-}" ;;
   logs)      cmd_logs "${2:-}" ;;
   route)     cmd_route "${2:-}" ;;
+  oracle)    if [[ "${2:-}" == key ]]; then cmd_oracle_key "${3:-}"; else start_one oracle; fi ;;
   boot)      cmd_boot "${2:-}" ;;
   install|setup) cmd_install "${2:-all}" ;;
   doctor|check)  cmd_doctor ;;

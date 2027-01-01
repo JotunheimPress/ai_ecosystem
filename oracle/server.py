@@ -17,9 +17,20 @@ Standard library only (D-5): it runs on a stock python image with this file moun
 
 Settings, from $ORACLE_ENV_FILE (oracle.env, written by `stack`, parsed and never sourced) when it
 exists, else from the environment:
-    ORACLE_ROUTE        local | halo                    (reported, and decides `where`)
+    ORACLE_ROUTE        local | halo | openrouter       (reported, and picks the engine)
     ORACLE_KOBOLD_URL   http://koboldcpp-local:5001     the KoboldCPP engine's address
+    ORACLE_OPENROUTER_MODEL / _FALLBACK / _DATA         the hosted engine's model, fallback (D-34),
+                                                        privacy (D-7: data deny)
+    ORACLE_MAX_CONTEXT  32768                           ceiling for hosted models (D-11)
+    ORACLE_KEY_DIR      /run/secrets                    where the provider's key file lives
+                                                        (D-8: `<provider>-key`, a podman secret)
     ORACLE_PORT         5001                            environment only
+    ORACLE_<PROVIDER>_URL                               environment only: the tests' override (D-39
+                                                        says a web address never comes from a setting)
+
+With a hosted engine (D-37) Oracle translates KoboldCPP's requests into the provider's (D-11),
+translates replies and streams back, refuses what the provider cannot honour with 422, and turns
+its errors into 502 with a message a person can act on (D-12). Health asks about the key (D-36).
 """
 
 from __future__ import annotations
@@ -29,6 +40,8 @@ import json
 import os
 import re
 import signal
+import socket
+import struct
 import sys
 import threading
 import time
@@ -37,8 +50,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 
 VERSION = "0.1.0"
-SETTINGS = ("ORACLE_ROUTE", "ORACLE_KOBOLD_URL")
-DEFAULTS = {"ORACLE_ROUTE": "local", "ORACLE_KOBOLD_URL": "http://koboldcpp-local:5001"}
+SETTINGS = ("ORACLE_ROUTE", "ORACLE_KOBOLD_URL", "ORACLE_MAX_CONTEXT", "ORACLE_KEY_DIR",
+            "ORACLE_OPENROUTER_MODEL", "ORACLE_OPENROUTER_FALLBACK", "ORACLE_OPENROUTER_DATA")
+PROVIDER_SETTING = re.compile(r"^ORACLE_[A-Z0-9]+_(MODEL|FALLBACK|DATA)$")
+
+
+def is_setting(name: str) -> bool:
+    return name in SETTINGS or PROVIDER_SETTING.match(name) is not None
+DEFAULTS = {"ORACLE_ROUTE": "local", "ORACLE_KOBOLD_URL": "http://koboldcpp-local:5001",
+            "ORACLE_KEY_DIR": "/run/secrets", "ORACLE_OPENROUTER_DATA": "deny"}
+# ORACLE_MAX_CONTEXT has no default: it is a CEILING, and 32768 was the local model's
+# value, not a hosted model's. A hosted engine serves the model's own context_length
+# (D-35's endpoints listing) unless the ceiling is set explicitly.
 # Hop-by-hop headers (RFC 9110 7.6.1) and the framing headers this process sets itself.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
        "te", "trailer", "trailers", "transfer-encoding", "upgrade", "content-length", "host"}
@@ -68,15 +91,25 @@ def parse_env_file(path: str) -> dict:
 
 def load_settings(environ=os.environ) -> dict:
     s = dict(DEFAULTS)
-    s.update({k: environ[k] for k in SETTINGS if environ.get(k)})
+    s.update({k: environ[k] for k in environ if is_setting(k) and environ.get(k)})
     path = environ.get("ORACLE_ENV_FILE")
     if path and os.path.exists(path):
-        s.update({k: v for k, v in parse_env_file(path).items() if k in SETTINGS and v})
-    if s["ORACLE_ROUTE"] not in ("local", "halo"):
-        raise ValueError(f"ORACLE_ROUTE must be local or halo, not {s['ORACLE_ROUTE']!r}")
-    u = urllib.parse.urlsplit(s["ORACLE_KOBOLD_URL"])
-    if u.scheme != "http" or not u.hostname:
-        raise ValueError(f"ORACLE_KOBOLD_URL must be http://host:port, not {s['ORACLE_KOBOLD_URL']!r}")
+        s.update({k: v for k, v in parse_env_file(path).items() if is_setting(k) and v})
+    route = s["ORACLE_ROUTE"]
+    if route not in ("local", "halo") and route not in PROVIDERS:
+        names = ", ".join(sorted(("local", "halo") + tuple(PROVIDERS)))
+        raise ValueError(f"ORACLE_ROUTE must be one of {names}, not {route!r}")
+    if route in ("local", "halo"):
+        u = urllib.parse.urlsplit(s["ORACLE_KOBOLD_URL"])
+        if u.scheme != "http" or not u.hostname:
+            raise ValueError(f"ORACLE_KOBOLD_URL must be http://host:port, not {s['ORACLE_KOBOLD_URL']!r}")
+    if s["ORACLE_OPENROUTER_DATA"] not in ("deny", "allow"):
+        raise ValueError(f"ORACLE_OPENROUTER_DATA must be deny or allow, not {s['ORACLE_OPENROUTER_DATA']!r}")
+    if s.get("ORACLE_MAX_CONTEXT"):
+        try:
+            int(s["ORACLE_MAX_CONTEXT"])
+        except ValueError:
+            raise ValueError(f"ORACLE_MAX_CONTEXT must be a number, not {s['ORACLE_MAX_CONTEXT']!r}") from None
     return s
 
 
@@ -182,6 +215,328 @@ class KoboldEngine:
         return body, []
 
 
+# ---- hosted providers -----------------------------------------------------------------------
+
+HEALTH_TTL = 300.0                # D-36: a health answer is at most 5 minutes old
+HOSTED_CONNECT_TIMEOUT = 10.0     # D-12: connect 10 s, first byte 120 s, 60 s idle in a stream
+HOSTED_FIRST_BYTE_TIMEOUT = 120.0
+HOSTED_STREAM_IDLE_TIMEOUT = 60.0
+
+# D-11: KoboldCPP's field names -> the provider's; anything else is dropped (logged once per
+# name per process, and listed in X-Oracle-Dropped).
+RENAME = {"max_length": "max_tokens", "stop_sequence": "stop",
+          "rep_pen": "repetition_penalty", "sampler_seed": "seed"}
+# D-11's pass-as-is list. prompt/messages/stream are structural and always sent; the samplers are
+# gated by the model's supported_parameters when its endpoints listing could be read (D-35).
+PASSED = ("temperature", "top_p", "top_k", "min_p", "top_a", "presence_penalty",
+          "frequency_penalty", "stop", "max_tokens", "seed", "stream", "messages",
+          "repetition_penalty")
+GATED = ("temperature", "top_p", "top_k", "min_p", "top_a", "presence_penalty",
+         "frequency_penalty", "stop", "max_tokens", "seed", "repetition_penalty")
+# D-11: where each incoming path goes, and the body field that carries the text.
+TRANSLATED = {"/api/v1/generate": ("/completions", "prompt"),
+              "/api/extra/generate/stream": ("/completions", "prompt"),
+              "/v1/completions": ("/completions", "prompt"),
+              "/v1/chat/completions": ("/chat/completions", "messages")}
+
+
+def _openrouter_params(engine: "HostedEngine"):
+    """D-35: the model's context and supported samplers from its endpoints listing, or None."""
+    st, d = engine.call("GET", f"/models/{engine.model}/endpoints")
+    if st != 200:
+        return None
+    endpoints = ((d or {}).get("data") or {}).get("endpoints") or []
+    if not endpoints:
+        return None
+    return endpoints[0].get("context_length"), endpoints[0].get("supported_parameters")
+
+
+def _openrouter_health(engine: "HostedEngine") -> Optional[str]:
+    """D-36: health asks about the key, not only the model. None while up, else the reason."""
+    st, d = engine.call("GET", "/key")
+    if st in (401, 403):
+        return f"{engine.name} rejected the key (HTTP {st})"
+    remaining = ((d or {}).get("data") or {}).get("limit_remaining")
+    if isinstance(remaining, (int, float)) and remaining <= 0:
+        return f"{engine.name} reports no credit left on the key"
+    st, d = engine.call("GET", "/models")
+    ids = [m.get("id") for m in ((d or {}).get("data") or [])] if st == 200 else None
+    if ids is None:
+        return f"{engine.name} did not answer its model list"
+    if engine.model not in ids:
+        return f"{engine.name} does not list {engine.model} for this key"
+    return None
+
+
+def _openrouter_error(status: int, body) -> str:
+    """D-12: a message a person can act on (e.g. openrouter 402: insufficient credits)."""
+    err = (body or {}).get("error") if isinstance(body, dict) else None
+    message = err.get("message") if isinstance(err, dict) else err
+    return f"openrouter {status}: {message or 'no message from OpenRouter'}"
+
+
+# D-37: one engine for hosted providers, everything that differs in the profile. D-39: the base
+# URL lives here, never in a setting -- the tests' override comes from the environment only.
+PROVIDERS = {
+    "openrouter": {
+        "base_url": "https://openrouter.ai/api/v1",
+        "auth": lambda key: {"Authorization": f"Bearer {key}"},
+        "headers": {"HTTP-Referer": "https://github.com/JotunheimPress/ai_ecosystem",
+                    "X-Title": "AI Ecosystem"},
+        "privacy": {"provider": {"data_collection": "deny"}},          # D-7
+        "params": _openrouter_params,
+        "health": _openrouter_health,
+        "error": _openrouter_error,
+    },
+}
+
+
+def hosted_engine(route: str, settings: dict, environ=os.environ) -> "HostedEngine":
+    profile = PROVIDERS.get(route)
+    if profile is None:
+        names = ", ".join(sorted(PROVIDERS))
+        raise ValueError(f"ORACLE_ROUTE must be local, halo or one of {names}, not {route!r}")
+    url = environ.get(f"ORACLE_{route.upper()}_URL") or profile["base_url"]    # D-39: env only
+    return HostedEngine(route, profile, url, settings)
+
+
+def close_upstream(conn: http.client.HTTPConnection, resp=None) -> None:
+    """The reply is done: release the response's reader, then close. Idempotent."""
+    if resp is not None:
+        try:
+            resp.close()           # drops the reader's claim on the socket
+        except Exception:
+            pass
+    try:
+        conn.close()
+    except OSError:
+        pass
+
+
+def reset_upstream(conn: http.client.HTTPConnection, resp=None) -> None:
+    """Kill an upstream connection now: shut the socket down (which unblocks a read parked in
+    the response's reader), release the reader, and close with SO_LINGER 0 so the wire gets an
+    RST -- that is what tells the provider to stop, and it stops the billing (D-11)."""
+    sock = conn.sock
+    if sock is not None:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    if resp is not None:
+        try:
+            resp.close()
+        except Exception:
+            pass
+    if sock is not None:
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        except OSError:
+            pass
+    try:
+        conn.close()
+    except OSError:
+        pass
+
+
+def _chunk_text(chunk: dict, chat: bool) -> Optional[str]:
+    choices = chunk.get("choices") or []
+    if not choices:
+        return None
+    if chat:
+        return (choices[0].get("delta") or {}).get("content")
+    return choices[0].get("text")
+
+
+class HostedEngine:
+    """One engine for OpenAI-shaped hosted providers, with a profile for each (D-37). Oracle's
+    KoboldCPP-shaped requests are translated per D-11 (grammar refused with 422, samplers the
+    model's endpoints do not list dropped and reported), replies and streams are translated back
+    into KoboldCPP's shapes, errors surface as 502 with the provider's message (D-12), and health
+    asks about the key (D-36). The key is never logged and is in no error text."""
+
+    features = {"grammar": False, "json_schema": False, "seed": True, "dry": False,
+                "xtc": False, "prompt_cache": False, "raw_completions": True,
+                "tokencount": "estimate"}
+    leaves_machine = True
+
+    def __init__(self, name: str, profile: dict, url: str, settings: dict):
+        u = urllib.parse.urlsplit(url)
+        self.name, self.profile = name, profile
+        self.route = name                       # D-38: where is the provider's name
+        self.url = url.rstrip("/")
+        self.host, self.port = u.hostname, u.port or (443 if u.scheme == "https" else 80)
+        # The base URL may carry a path (openrouter: /api/v1); every request path is relative
+        # to it, so it is prefixed here once (the fake's base has none, as most self-hosted
+        # OpenAI-shaped servers' don't).
+        self.base_path = (u.path or "").rstrip("/")
+        self.model = settings.get(f"ORACLE_{name.upper()}_MODEL") or None
+        self.fallback = settings.get(f"ORACLE_{name.upper()}_FALLBACK") or None
+        self.deny = settings.get(f"ORACLE_{name.upper()}_DATA", "deny") == "deny"
+        mx = settings.get("ORACLE_MAX_CONTEXT")
+        self.max_context = int(mx) if mx else None   # None: the model's own context wins
+        self.key_dir = settings.get("ORACLE_KEY_DIR", "/run/secrets")
+        self.connect_timeout = HOSTED_CONNECT_TIMEOUT
+        self.first_byte_timeout = HOSTED_FIRST_BYTE_TIMEOUT
+        self.stream_idle_timeout = HOSTED_STREAM_IDLE_TIMEOUT
+        self._lock = threading.Lock()
+        self._health = (0.0, False, "not checked yet")
+        self._endpoint_info = (0.0, None, False)   # (when, (context, supported) | None, readable?)
+        self._streams = {}                         # genkey -> the upstream connection to close
+        self._dropped_logged = set()
+        self._endpoints()      # D-35: read the endpoints when the engine loads; retried on demand
+
+    def key(self) -> Optional[str]:
+        try:
+            with open(os.path.join(self.key_dir, f"{self.name}-key"), encoding="utf-8") as f:
+                return f.read().strip() or None
+        except OSError:
+            return None
+
+    def headers(self) -> dict:
+        h = dict(self.profile["auth"](self.key() or ""))
+        h.update(self.profile.get("headers") or {})
+        return h
+
+    def connect(self, timeout: float) -> http.client.HTTPConnection:
+        cls = http.client.HTTPSConnection if urllib.parse.urlsplit(self.url).scheme == "https" \
+            else http.client.HTTPConnection
+        conn = cls(self.host, self.port, timeout=self.connect_timeout)
+        try:
+            conn.connect()
+        except OSError as exc:
+            conn.close()
+            raise EngineDown(f"{self.name} at {self.url} is not answering ({type(exc).__name__})") from None
+        conn.sock.settimeout(timeout)
+        return conn
+
+    def call(self, method: str, path: str, payload: Optional[dict] = None, timeout: float = 30.0):
+        """A small JSON request to the provider: (status, decoded body or None)."""
+        conn = self.connect(timeout)
+        try:
+            body = None if payload is None else json.dumps(payload).encode()
+            headers = self.headers()
+            headers["Host"] = f"{self.host}:{self.port}"
+            if body:
+                headers["Content-Type"] = "application/json"
+            conn.request(method, self.base_path + path, body=body, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            try:
+                return resp.status, json.loads(raw)
+            except ValueError:
+                return resp.status, None
+        except OSError as exc:
+            raise EngineDown(f"{self.name} did not answer ({type(exc).__name__})") from None
+        finally:
+            conn.close()
+
+    def _endpoints(self):
+        """(context, supported_parameters) from the profile's listing, or None (D-35: then the
+        fields pass as D-11 says). Read when the engine loads, a failed read retried once a min."""
+        params = self.profile.get("params")
+        if params is None:                     # a profile with no listing to read
+            return None
+        with self._lock:
+            when, value, ok = self._endpoint_info
+            if ok or (when and time.monotonic() - when < 60.0):
+                return value
+        try:
+            value = params(self)
+        except EngineDown:
+            value = None
+        with self._lock:
+            self._endpoint_info = (time.monotonic(), value, value is not None)
+        return value
+
+    def health(self):
+        """(up, reason), the answer at most HEALTH_TTL old (D-36); requests update it as well."""
+        with self._lock:
+            when, up, reason = self._health
+        if time.monotonic() - when < HEALTH_TTL:
+            return up, reason
+        if self.key() is None:
+            return self._set_health(False, f"no key file at {self.key_dir}/{self.name}-key")
+        if not self.model:
+            return self._set_health(False, f"no model configured for {self.name}")
+        try:
+            reason = self.profile["health"](self)
+        except EngineDown as exc:
+            reason = str(exc)
+        return self._set_health(reason is None, reason)
+
+    def _set_health(self, up: bool, reason: Optional[str]):
+        with self._lock:
+            self._health = (time.monotonic(), up, reason)
+        return up, reason
+
+    def capabilities(self) -> dict:
+        info = self._endpoints()
+        if info and isinstance(info[0], int):
+            context = min(info[0], self.max_context) if self.max_context else info[0]
+        else:
+            context = self.max_context          # unknown listing: the ceiling, or None
+        up, reason = self.health()
+        return {"engine": self.name, "where": self.route, "model": self.model, "context": context,
+                "leaves_machine": True, "engine_up": up, "reason": reason,
+                "features": dict(self.features)}
+
+    def tokencount(self, text: str) -> dict:
+        tokens = -(-len(text) * 2 // 7)        # ceil(chars / 3.5): errs high, so budgets stay safe
+        return {"tokens": tokens, "exact": False}
+
+    def _track(self, genkey: str, conn, resp=None) -> None:
+        with self._lock:
+            self._streams[genkey] = (conn, resp)
+
+    def abort(self, genkey: str) -> dict:
+        """Reset that request's upstream connection: the relay's read fails at once and the
+        provider sees an RST, which also stops the billing (D-11)."""
+        with self._lock:
+            entry = self._streams.pop(genkey, None)
+        if entry is not None:
+            reset_upstream(*entry)
+        return {"success": entry is not None}
+
+    def map_request(self, path: str, body: dict):
+        """KoboldCPP's request (or Oracle's own /v1/*) -> the provider's (D-11, D-34, D-7, D-35).
+        Returns (upstream path, upstream body, dropped names, (status, payload) error or None)."""
+        upstream, field = TRANSLATED[path]
+        if body.get("grammar"):
+            return upstream, {}, [], (422, {"error": f"grammar is not available on the {self.name} route"})
+        fmt = body.get("response_format")
+        if isinstance(fmt, dict) and ("json_schema" in fmt or fmt.get("type") == "json_schema"):
+            return upstream, {}, [], (422, {"error": f"response_format with a schema is not available on the {self.name} route"})
+        supported = (self._endpoints() or (None, None))[1]
+        out = {field: body.get(field, "" if field == "prompt" else [])}
+        if self.model:
+            if self.fallback:
+                out["models"] = [self.model, self.fallback]          # D-34: the fallback second
+            else:
+                out["model"] = self.model
+        if self.deny:
+            out.update(self.profile["privacy"])                       # D-7
+        dropped = []
+        for name, value in body.items():
+            name = RENAME.get(name, name)
+            if name in ("prompt", "messages", "model", "models", "provider", "grammar",
+                        "response_format", "genkey"):
+                continue                    # handled above, or Oracle's own bookkeeping
+            if name not in PASSED:
+                dropped.append(name)
+            elif supported is not None and name in GATED and name not in supported:
+                dropped.append(name)                                  # D-35: dropped and reported
+            else:
+                out[name] = value
+        if path == "/api/extra/generate/stream":
+            out["stream"] = True
+        for name in dropped:
+            if name not in self._dropped_logged:
+                self._dropped_logged.add(name)
+                log(f"dropped {name!r}: the {self.name} route does not pass it")
+        return upstream, out, dropped, None
+
+
 # ---- HTTP -----------------------------------------------------------------------------------
 
 class Oracle:
@@ -194,10 +549,14 @@ class Oracle:
 
     def reload(self) -> dict:
         s = load_settings(self.environ)
-        engine = KoboldEngine(s["ORACLE_KOBOLD_URL"], s["ORACLE_ROUTE"])
+        route = s["ORACLE_ROUTE"]
+        if route in ("local", "halo"):
+            engine = KoboldEngine(s["ORACLE_KOBOLD_URL"], route)
+        else:
+            engine = hosted_engine(route, s, self.environ)      # D-37: one engine, a profile each
         with self.lock:
             self.settings, self.engine = s, engine
-        log(f"engine koboldcpp at {engine.url} (route {engine.route})")
+        log(f"engine {engine.name} at {engine.url} (route {engine.route})")
         return {"engine": engine.name, "route": engine.route, "url": engine.url}
 
 
@@ -271,8 +630,11 @@ def make_handler(oracle: Oracle):
             try:
                 if path == "/health" and self.command == "GET":
                     cap = engine.capabilities()
-                    return self._json(200, {"engine": engine.name, "route": engine.route,
-                                            "engine_up": cap["engine_up"], "version": VERSION})
+                    payload = {"engine": engine.name, "route": engine.route,
+                               "engine_up": cap["engine_up"], "version": VERSION}
+                    if cap.get("reason") is not None:
+                        payload["reason"] = cap["reason"]
+                    return self._json(200, payload)
                 if path == "/oracle/v1/capabilities" and self.command == "GET":
                     return self._json(200, engine.capabilities())
                 if path == "/oracle/v1/tokencount" and self.command == "POST":
@@ -295,6 +657,8 @@ def make_handler(oracle: Oracle):
                         return self._json(400, {"error": f"settings not changed: {exc}"})
                 if path.startswith("/oracle/"):
                     return self._json(404, {"error": f"no such Oracle endpoint: {self.command} {path}"})
+                if isinstance(engine, HostedEngine):
+                    return self._forward_hosted(engine)
                 return self._forward(engine)
             except EngineDown as exc:
                 return self._json(502, {"error": str(exc)})
@@ -361,6 +725,147 @@ def make_handler(oracle: Oracle):
                     self.close_connection = True     # the engine went away mid-reply
             finally:
                 conn.close()
+
+        def _forward_hosted(self, engine: HostedEngine) -> None:
+            """The hosted route: translated per D-11, or a 501 naming what is not served."""
+            path = self.path.split("?")[0]
+            if self.command == "POST" and path in TRANSLATED:
+                return self._generate(engine, path)
+            if self.command == "GET":
+                if path == "/api/v1/model":
+                    return self._json(200, {"result": f"{engine.name}/{engine.model or 'inactive'}"})
+                if path == "/api/extra/version":
+                    return self._json(200, {"result": "Oracle", "version": VERSION,
+                                            "engine": engine.name})
+                if path == "/api/extra/true_max_context_length":
+                    info = engine._endpoints()
+                    if info and isinstance(info[0], int):
+                        value = min(info[0], engine.max_context) if engine.max_context else info[0]
+                    else:
+                        value = engine.max_context
+                    return self._json(200, {"value": value})
+            if self.command == "POST" and path == "/api/extra/tokencount":
+                text = self._json_body().get("prompt")
+                if not isinstance(text, str):
+                    return self._json(400, {"error": "prompt must be a string"})
+                return self._json(200, {"value": -(-len(text) * 2 // 7)})
+            if self.command == "POST" and path == "/api/extra/abort":
+                genkey = self._json_body().get("genkey")
+                if not isinstance(genkey, str) or not genkey:
+                    return self._json(400, {"error": "genkey must be a non-empty string"})
+                return self._json(200, engine.abort(genkey))
+            return self._json(501, {"error": f"the {engine.name} route does not serve {self.command} {path}"})
+
+        def _generate(self, engine: HostedEngine, path: str) -> None:
+            body = self._json_body()
+            upstream_path, upstream, dropped, error = engine.map_request(path, body)
+            if error:
+                return self._json(*error)
+            genkey = body.get("genkey")
+            translate = path == "/api/extra/generate/stream"    # /v1/* streams pass through as they are
+            resp = None
+            try:
+                conn = engine.connect(engine.first_byte_timeout)
+            except EngineDown as exc:
+                return self._json(502, {"error": str(exc)})
+            try:
+                payload = json.dumps(upstream).encode()
+                headers = engine.headers()
+                headers["Host"] = f"{engine.host}:{engine.port}"
+                headers["Content-Type"] = "application/json"
+                conn.request("POST", engine.base_path + upstream_path, body=payload, headers=headers)
+                if isinstance(genkey, str) and genkey:
+                    engine._track(genkey, conn)
+                try:
+                    resp = conn.getresponse()      # the first byte is D-12's 120 s
+                except OSError as exc:
+                    raise EngineDown(f"{engine.name} did not answer ({type(exc).__name__})") from None
+                if isinstance(genkey, str) and genkey:
+                    engine._track(genkey, conn, resp)
+                if resp.status != 200:
+                    try:
+                        err_body = json.loads(resp.read() or b"null")
+                    except ValueError:
+                        err_body = None
+                    reason = engine.profile["error"](resp.status, err_body)
+                    if resp.status in (401, 402, 403) or (resp.status == 404 and "guardrail" in reason):
+                        engine._set_health(False, reason)   # D-36: a refusal marks the engine down
+                    return self._json(502, {"error": reason})
+                engine._set_health(True, None)
+                if conn.sock:
+                    conn.sock.settimeout(engine.stream_idle_timeout)
+                if translate or body.get("stream"):
+                    return self._relay_stream(engine, conn, resp, dropped, genkey, translate)
+                try:
+                    data = json.loads(resp.read() or b"null")
+                except ValueError:
+                    raise EngineDown(f"{engine.name} sent a reply that is not JSON") from None
+                except OSError as exc:
+                    raise EngineDown(f"{engine.name} did not answer ({type(exc).__name__})") from None
+                extra = {"X-Oracle-Dropped": ", ".join(dropped)} if dropped else None
+                if upstream_path == "/chat/completions":
+                    return self._json(200, data, extra)
+                choice = (data.get("choices") or [{}])[0] if isinstance(data, dict) else {}
+                usage = (data.get("usage") or {}) if isinstance(data, dict) else {}
+                return self._json(200, {"results": [{"text": choice.get("text", ""),
+                                                     "finish_reason": choice.get("finish_reason"),
+                                                     "completion_tokens": usage.get("completion_tokens")}]},
+                                  extra)
+            except EngineDown as exc:
+                return self._json(502, {"error": str(exc)})     # D-12: a timeout is a 502 too
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
+            finally:
+                if isinstance(genkey, str) and genkey:
+                    with engine._lock:
+                        engine._streams.pop(genkey, None)
+                close_upstream(conn, resp)
+
+        def _relay_stream(self, engine: HostedEngine, conn, resp, dropped, genkey,
+                          translate: bool) -> None:
+            """The provider's SSE back to the caller, a token at a time: translated into
+            `data: {"token": ...}` events, or passed through unchanged for Oracle's own /v1/*."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Transfer-Encoding", "chunked")
+            if dropped:
+                self.send_header("X-Oracle-Dropped", ", ".join(dropped))
+            self.end_headers()
+            closed = False
+            try:
+                while True:
+                    line = resp.readline()
+                    if not line:
+                        break
+                    data = line
+                    if translate:
+                        if not line.startswith(b"data: "):
+                            continue           # comments, event names, the blank separators
+                        payload = line[6:].strip()
+                        if payload == b"[DONE]":
+                            break
+                        try:
+                            text = _chunk_text(json.loads(payload), False)
+                        except ValueError:
+                            continue
+                        data = b"data: " + json.dumps({"token": text}).encode() + b"\n\n" if text else None
+                    if data:
+                        self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
+                        self.wfile.flush()
+                self.wfile.write(b"0\r\n\r\n")
+                close_upstream(conn, resp)
+                closed = True
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True   # the caller left: stop the generation, not just the relay
+            except OSError:
+                self.close_connection = True   # the provider went away or the stream idled out
+            finally:
+                if genkey:
+                    with engine._lock:
+                        engine._streams.pop(genkey, None)
+                if not closed:
+                    reset_upstream(conn, resp)
 
     return Handler
 

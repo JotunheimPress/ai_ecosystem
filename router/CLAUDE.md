@@ -10,7 +10,7 @@ need to know which copy serves them. Text can also move to the AMD Halo box (`..
 
 | Capability | Name on ai-net (alias) | Host port | Forwards to |
 |---|---|---|---|
-| Text | `koboldcpp:5001`, and `oracle:5001` | `5001` (BIND) | `$kobold_up` from `route.conf`: `oracle-local:5001` once Oracle is installed and answering (it picks local or Halo itself), else `koboldcpp-local:5001` or the Halo box directly |
+| Text | `koboldcpp:5001`, and `oracle:5001` | `5001` (BIND) | `$kobold_up` from `route.conf`: `oracle-local:5001` once Oracle is installed and answering (it picks local, Halo or a hosted provider itself, D-14), else `koboldcpp-local:5001` or the Halo box directly |
 | Oracle's health and capabilities | (on the text listener) | `5001`: `/__router/oracle/health`, `/__router/oracle/capabilities` | `oracle-local:5001` (`../oracle/CLAUDE.md`), for `stack status` and the dashboard |
 | Image and sound | `comfyui:8188` | `HOST_COMFY_PORT` (8188, or 8189 in host.env) | `comfyui-local:8188` |
 | Decision | `fortuna:8009` | `127.0.0.1:8009` | `fortuna-local:8009` |
@@ -37,6 +37,9 @@ stack router                 # or ai-stack/router/start.sh; `stack up` starts it
 stack route                  # show:  text → koboldcpp-local:5001
 stack route local            # route to the local copy
 stack route halo             # route to HALO_HOST from ai-stack/halo.env (git-ignored)
+stack route openrouter       # route to a hosted provider (TEXT_SERVICE_PLAN.md S-9); the hop
+                             # stays oracle-local:5001, and there is no direct fallback from
+                             # this route (D-40): if Oracle is down, text waits for it
 curl localhost:5001/__router/health   # the router itself (stack's health probe for `router`)
 curl localhost:5001/__router/route    # what each capability forwards to right now
 curl localhost:5001/__router/capabilities   # the same as JSON (address + upstream)
