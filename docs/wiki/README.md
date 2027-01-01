@@ -21,6 +21,10 @@ the code.
 | [Models](models.md) | Text (KoboldCPP), image and sound (ComfyUI), decisions (Fortuna); downloads, verification, the VRAM planner |
 | [Frontends](frontends.md) | The apps that use the backends: installing, starting, ports, HTTPS |
 | [Installing the frontends](installing-the-frontends.md) | A watched walkthrough: all six official frontends on a fresh machine, command and real output |
+| [Frontend install 1 — sign-in and databases](installing-frontends-signin.md) | Bifrost (jp-auth), the first admin account, the apps' database logins |
+| [Frontend install 2 — the six apps](installing-frontends-apps.md) | Each app installed and started with its real output; the ports table |
+| [Frontend install 3 — updates](installing-frontends-updates.md) | What Update does and doesn't do; walking one through; two ways it bites |
+| [Frontend install 4 — ComfyUI models](installing-frontends-models.md) | Checkpoints from HuggingFace and Civitai in the dashboard, the ControlNet exception |
 | [Text on another machine](text-routing.md) | Routing text to the Halo box with `stack route` |
 | [Troubleshooting](troubleshooting.md) | `stack doctor`, logs, and the problems seen so far |
 

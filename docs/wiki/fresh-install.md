@@ -130,7 +130,7 @@ tail of its log is what a fresh-box failure looks like:
 [install] check './stack logs koboldcpp', then re-run
 ```
 
-That failure was real, and it was **[gotcha G-14](installer-gotchas.md)**: with BIND
+That failure was real, and it was gotcha G-14: with BIND
 pinned, nothing listens on loopback, so the router's own start-wait probe read its fresh
 service as down. Fixed, re-run, green. The lesson is the point of this section: **a failed
 first boot is a list of gotchas, not a mystery** — read the log, find the gotcha, re-run
