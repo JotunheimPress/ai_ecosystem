@@ -40,6 +40,7 @@ case "$1 $2" in
   "inspect -f") case "$3" in *Labels*) [ -e {f}/inspect-fails ] && exit 125; cat {f}/label-$4 2>/dev/null || true ;;
                   *Networks*) cat {f}/networks-$4 2>/dev/null || true ;; *) echo running ;; esac ;;
   "run --rm") [ -e {f}/data ] ;;
+  "exec postgres"*) case "$*" in *"id -u postgres"*) [ -e {f}/no-user ] || echo 70:71 ;; esac ;;
   "ps -a") [ -e {f}/engine-down ] && exit 125
            case "$*" in *Labels*) exit 125 ;; esac      # as podman 6 does: not a map there
            for c in {f}/container-*; do [ -e "$c" ] || continue; n=${{c##*/container-}}
@@ -260,7 +261,16 @@ def test_db_finds_ours_under_the_old_name(fake):
     subprocess.run([str(START.parent / "db.sh"), "list"], env={**os.environ, **env}, text=True,
                    capture_output=True, timeout=60)
     log = _log(f)
-    assert "exec -i -u postgres postgres psql" in log and "rename" not in log
+    assert "exec -i -u 70:71 postgres psql" in log and "rename" not in log
+
+
+def test_db_stops_when_the_containers_postgres_user_is_unknown(fake):
+    env, f, state = fake
+    state.mkdir(), _old_container(f), (f / "no-user").touch()
+    r = subprocess.run([str(START.parent / "db.sh"), "list"], env={**os.environ, **env}, text=True,
+                       capture_output=True, timeout=60)
+    assert r.returncode == 1 and "couldn't find the postgres user" in r.stderr
+    assert "psql" not in _log(f)
 
 
 def test_an_unreachable_engine_changes_nothing(fake):

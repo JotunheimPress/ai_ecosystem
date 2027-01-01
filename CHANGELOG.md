@@ -16,6 +16,12 @@ releases*).
 
 ## Unreleased
 
+### Fixed
+
+- `stack db` (logins, backups, restore, shell) works on machines where podman answers "unable to find
+  user postgres" (#98).
+- `docs/publish-wiki.sh` pushes the wiki over SSH when the checkout's origin is SSH (#97).
+
 ## 1.8.2 — 2026-12-28
 
 ### Fixed

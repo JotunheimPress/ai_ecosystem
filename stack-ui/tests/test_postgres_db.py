@@ -252,3 +252,34 @@ def test_a_failed_backup_replaces_nothing(server, tmp_path):
     assert r.returncode == 1 and "earlier backups are untouched" in r.stderr
     assert good.read_bytes() == data
     assert list(good.parent.glob("*.dump")) == [good] and len(list(good.parent.glob("*.partial"))) == 1
+
+
+@live
+def test_it_works_where_podman_cannot_resolve_user_names(server, tmp_path):
+    """Some machines' podman finds no user by name in `exec -u`, only by number (#98)."""
+    env, n = server
+    real = subprocess.run(["which", "podman"], text=True, capture_output=True).stdout.strip()
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "podman").write_text(f'''#!/bin/bash
+if [ "$1" = exec ]; then
+  prev=; for a; do
+    [[ $prev == -u && ! $a =~ ^[0-9:]+$ ]] && {{ echo "Error: unable to find user $a" >&2; exit 126; }}
+    prev=$a
+  done
+fi
+exec {real} "$@"
+''')
+    (shim / "podman").chmod(0o755)
+    env = {**env, "PATH": f"{shim}:{os.environ['PATH']}"}
+    _ok(env, "add", "a")
+    assert _as(n, env, "a", "create table t (i int); insert into t values (7)").returncode == 0
+    _ok(env, "rotate", "a")
+    f = _ok(env, "backup", "a").strip()
+    _ok(env, "restore", f, "--as", "back")
+    _ok(env, "use", "a", "back")
+    assert _as(n, env, "a", "select i from t").stdout.strip() == "7"
+    r = subprocess.run([str(DB), "shell", "back"], env={**os.environ, **env}, text=True,
+                       capture_output=True, timeout=60, input="select current_user;")
+    assert r.returncode == 0 and "postgres" in r.stdout, r.stderr
+    _ok(env, "nightly")
